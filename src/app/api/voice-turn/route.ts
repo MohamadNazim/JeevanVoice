@@ -15,7 +15,7 @@ import {
   patchIncident,
   saveNewIncident,
 } from "@/lib/incidentStore";
-import { synthesizeSpeechWithStatus } from "@/lib/tts";
+import { synthesizeSpeechCascade } from "@/lib/tts";
 
 async function geocodeTamilNaduLocation(
   place: string
@@ -103,8 +103,13 @@ export async function POST(req: NextRequest) {
     if (clinical.turn_intent === "GREETING_OR_UNCLEAR" && !activeIncident) {
       const tts =
         modality === "voice"
-          ? await synthesizeSpeechWithStatus(clinical.spoken_response, language)
-          : { buffer: null, status: "ok" as const };
+          ? await synthesizeSpeechCascade(clinical.spoken_response, language)
+          : {
+              audioBase64: null,
+              mimeType: null,
+              provider: null,
+              tts_status: "ok" as const,
+            };
       return NextResponse.json({
         turn_intent: clinical.turn_intent,
         incident: null,
@@ -112,9 +117,11 @@ export async function POST(req: NextRequest) {
         escalated: false,
         spoken_response: clinical.spoken_response,
         reply: clinical.spoken_response,
-        audioBase64: tts.buffer ? tts.buffer.toString("base64") : null,
-        ttsOk: modality === "voice" ? Boolean(tts.buffer) : true,
-        tts_status: tts.status,
+        audioBase64: tts.audioBase64,
+        audioMimeType: tts.mimeType,
+        tts_provider: tts.provider,
+        ttsOk: modality === "voice" ? Boolean(tts.audioBase64) : true,
+        tts_status: tts.tts_status,
         latency_ms: Date.now() - startedAt,
       });
     }
@@ -153,8 +160,13 @@ export async function POST(req: NextRequest) {
       const [patchRes, ttsRes] = await Promise.allSettled([
         patchIncident(activeIncident.id, patch),
         modality === "voice"
-          ? synthesizeSpeechWithStatus(clinical.spoken_response, language)
-          : Promise.resolve({ buffer: null, status: "ok" as const }),
+          ? synthesizeSpeechCascade(clinical.spoken_response, language)
+          : Promise.resolve({
+              audioBase64: null,
+              mimeType: null,
+              provider: null,
+              tts_status: "ok" as const,
+            }),
       ]);
 
       const updatedIncident =
@@ -164,7 +176,12 @@ export async function POST(req: NextRequest) {
       const tts =
         ttsRes.status === "fulfilled"
           ? ttsRes.value
-          : { buffer: null, status: "failed" as const };
+          : {
+              audioBase64: null,
+              mimeType: null,
+              provider: null,
+              tts_status: "failed" as const,
+            };
 
       return NextResponse.json({
         turn_intent: clinical.turn_intent,
@@ -173,9 +190,11 @@ export async function POST(req: NextRequest) {
         escalated: false,
         spoken_response: clinical.spoken_response,
         reply: clinical.spoken_response,
-        audioBase64: tts.buffer ? tts.buffer.toString("base64") : null,
-        ttsOk: modality === "voice" ? Boolean(tts.buffer) : true,
-        tts_status: tts.status,
+        audioBase64: tts.audioBase64,
+        audioMimeType: tts.mimeType,
+        tts_provider: tts.provider,
+        ttsOk: modality === "voice" ? Boolean(tts.audioBase64) : true,
+        tts_status: tts.tts_status,
         latency_ms: Date.now() - startedAt,
       });
     }
@@ -218,8 +237,13 @@ export async function POST(req: NextRequest) {
       if (dedup.deduplicated && dedup.incident && dedup.spoken_response) {
         const tts =
           modality === "voice"
-            ? await synthesizeSpeechWithStatus(dedup.spoken_response, language)
-            : { buffer: null, status: "ok" as const };
+            ? await synthesizeSpeechCascade(dedup.spoken_response, language)
+            : {
+                audioBase64: null,
+                mimeType: null,
+                provider: null,
+                tts_status: "ok" as const,
+              };
         return NextResponse.json({
           turn_intent: clinical.turn_intent,
           incident: dedup.incident,
@@ -227,9 +251,11 @@ export async function POST(req: NextRequest) {
           escalated: dedup.escalated,
           spoken_response: dedup.spoken_response,
           reply: dedup.spoken_response,
-          audioBase64: tts.buffer ? tts.buffer.toString("base64") : null,
-          ttsOk: modality === "voice" ? Boolean(tts.buffer) : true,
-          tts_status: tts.status,
+          audioBase64: tts.audioBase64,
+          audioMimeType: tts.mimeType,
+          tts_provider: tts.provider,
+          ttsOk: modality === "voice" ? Boolean(tts.audioBase64) : true,
+          tts_status: tts.tts_status,
           latency_ms: Date.now() - startedAt,
         });
       }
@@ -308,8 +334,13 @@ export async function POST(req: NextRequest) {
     const [saveRes, ttsRes] = await Promise.allSettled([
       saveNewIncident(newIncident),
       modality === "voice"
-        ? synthesizeSpeechWithStatus(clinical.spoken_response, language)
-        : Promise.resolve({ buffer: null, status: "ok" as const }),
+        ? synthesizeSpeechCascade(clinical.spoken_response, language)
+        : Promise.resolve({
+            audioBase64: null,
+            mimeType: null,
+            provider: null,
+            tts_status: "ok" as const,
+          }),
     ]);
 
     const saved =
@@ -319,7 +350,12 @@ export async function POST(req: NextRequest) {
     const tts =
       ttsRes.status === "fulfilled"
         ? ttsRes.value
-        : { buffer: null, status: "failed" as const };
+        : {
+            audioBase64: null,
+            mimeType: null,
+            provider: null,
+            tts_status: "failed" as const,
+          };
 
     return NextResponse.json({
       turn_intent: clinical.turn_intent,
@@ -329,9 +365,11 @@ export async function POST(req: NextRequest) {
       escalated: false,
       spoken_response: clinical.spoken_response,
       reply: clinical.spoken_response,
-      audioBase64: tts.buffer ? tts.buffer.toString("base64") : null,
-      ttsOk: modality === "voice" ? Boolean(tts.buffer) : true,
-      tts_status: tts.status,
+      audioBase64: tts.audioBase64,
+      audioMimeType: tts.mimeType,
+      tts_provider: tts.provider,
+      ttsOk: modality === "voice" ? Boolean(tts.audioBase64) : true,
+      tts_status: tts.tts_status,
       latency_ms: Date.now() - startedAt,
     });
   } catch (err) {

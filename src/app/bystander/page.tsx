@@ -39,6 +39,8 @@ interface VoiceTurnApiResponse {
   spoken_response?: string;
   reply?: string;
   audioBase64?: string | null;
+  audioMimeType?: string | null;
+  tts_provider?: string | null;
   ttsOk?: boolean;
   tts_status?: TtsStatus;
 }
@@ -404,6 +406,7 @@ export default function BystanderPage() {
       text: string,
       lang: LanguageCode,
       audioBase64?: string | null,
+      audioMimeType?: string | null,
       ttsStatus?: TtsStatus
     ) => {
       if (!callActiveRef.current) return;
@@ -450,27 +453,17 @@ export default function BystanderPage() {
       }
 
       try {
-        const binary = atob(audioBase64);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) {
-          bytes[i] = binary.charCodeAt(i);
-        }
-        const blob = new Blob([bytes], { type: "audio/wav" });
-        const url = URL.createObjectURL(blob);
-        audioUrlRef.current = url;
-        const audio = new Audio(url);
+        const mime = audioMimeType || "audio/wav";
+        const dataUri = `data:${mime};base64,${audioBase64}`;
+        const audio = new Audio(dataUri);
         audioRef.current = audio;
 
         audio.onended = () => {
-          URL.revokeObjectURL(url);
-          audioUrlRef.current = null;
           audioRef.current = null;
           resumeWithEchoGuard();
         };
 
         audio.onerror = () => {
-          URL.revokeObjectURL(url);
-          audioUrlRef.current = null;
           audioRef.current = null;
           resumeWithEchoGuard();
         };
@@ -545,6 +538,7 @@ export default function BystanderPage() {
           replyText,
           activeLang,
           data.audioBase64,
+          data.audioMimeType,
           data.tts_status
         );
         return;
