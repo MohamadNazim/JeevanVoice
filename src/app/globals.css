@@ -1,36 +1,35 @@
 @import "tailwindcss";
 
 :root {
+  --bg-obsidian: #031024;
   --bg-navy: #041a3b;
-  --surface-navy: #07224d;
-  --card-white: #ffffff;
-  --ink-navy: #041a3b;
-  --ink-secondary: #cbd5e1;
-  --accent-crimson: #dc2626;
-  --accent-emerald: #10b981;
+  --surface-glass: rgba(8, 30, 66, 0.9);
+  --ink-crimson: #e11d48;
+  --ink-emerald: #10b981;
 }
 
 body {
-  background-color: #041a3b;
+  background-color: #031024;
   color: #ffffff;
-  font-family: "Inter", "Noto Sans Tamil", "Noto Sans Devanagari", system-ui,
-    -apple-system, sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Tamil", "Noto Sans Devanagari",
+    system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 .font-mono-telemetry {
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Leaflet Deep Navy Dark Mode (zero API key OSM tiles) */
 .leaflet-container {
-  background: #041a3b;
+  background: #031024;
 }
 
 .leaflet-tile-pane {
-  filter: brightness(0.6) invert(1) contrast(2.2) hue-rotate(200deg)
-    saturate(0.35) brightness(0.75);
+  filter: brightness(0.55) invert(1) contrast(2.2) hue-rotate(200deg)
+    saturate(0.35) brightness(0.72);
 }
 
 @keyframes pulseRing {

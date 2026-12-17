@@ -2,6 +2,7 @@ import {
   AmbulanceTier,
   CapabilityTag,
   ClinicalFlags,
+  HospitalAuditEntry,
   HospitalMatchResult,
   HospitalRecord,
   MatchedHospital,
@@ -9,8 +10,9 @@ import {
 } from "@/types/incident";
 import { haversineKm } from "@/lib/hospitals";
 import { discoverNearbyHospitals } from "@/lib/hospitalDiscovery";
+import { assignNearestAvailableAmbulance } from "@/lib/ambulanceFleet";
 
-const OSRM_TIMEOUT_MS = 2000;
+const OSRM_TIMEOUT_MS = 2500;
 
 export function deriveRequiredCapabilities(
   injuries: string[],
@@ -141,33 +143,14 @@ async function fetchOsrmEtas(
   }
 }
 
-export function generateSimulatedUnitId(
-  district: string,
-  tier: AmbulanceTier,
-  usedUnitIds: Set<string>
-): string {
-  const code =
-    district
-      .toUpperCase()
-      .replace(/[^A-Z]/g, "")
-      .slice(0, 3) || "TN";
-  for (let n = 1; n <= 99; n++) {
-    const suffix = String(n).padStart(2, "0");
-    const unitId = `108-TN-${code}-${tier}-${suffix}`;
-    if (!usedUnitIds.has(unitId)) {
-      return unitId;
-    }
-  }
-  return `108-TN-${code}-${tier}-${Date.now().toString().slice(-3)}`;
-}
-
 export async function matchHospitalForIncident(params: {
+  incidentId?: string;
   latitude: number | null;
   longitude: number | null;
   severity: Severity;
   injuries: string[];
   clinicalFlags?: Partial<ClinicalFlags>;
-  usedUnitIds?: Set<string>;
+  skipAmbulanceAssignment?: boolean;
 }): Promise<HospitalMatchResult> {
   const required_capabilities = deriveRequiredCapabilities(
     params.injuries,
@@ -187,134 +170,231 @@ export async function matchHospitalForIncident(params: {
       required_capabilities,
       ambulance_tier,
       ambulance_unit_id: null,
+      assigned_ambulance: null,
+      ambulance_audit: [],
+      hospital_audit: [],
       dispatch_mode: "simulated_108_unit",
     };
   }
 
   const lat = params.latitude;
   const lng = params.longitude;
-  const pool = await discoverNearbyHospitals(lat, lng);
 
-  // Hard Clinical Safety Filter for RED / ALS
+  // Run hospital discovery & nearest-first ambulance assignment in parallel
+  const [pool, ambResult] = await Promise.all([
+    discoverNearbyHospitals(lat, lng),
+    !params.skipAmbulanceAssignment && params.incidentId
+      ? assignNearestAvailableAmbulance({
+          accidentLat: lat,
+          accidentLng: lng,
+          requiredTier: ambulance_tier,
+          incidentId: params.incidentId,
+        })
+      : Promise.resolve({
+          assigned_unit: null,
+          pickup_distance_km: null,
+          pickup_eta_mins: null,
+          ambulance_audit: [],
+        }),
+  ]);
+
+  // Sort ALL candidate hospitals strictly by Haversine distance ascending (nearest first)
+  const sortedByDist = [...pool]
+    .filter((h) => h.lat >= 8.0 && h.lat <= 13.6 && h.lng >= 76.2 && h.lng <= 80.4)
+    .map((h) => ({
+      hospital: h,
+      distance_km: Number(haversineKm(lat, lng, h.lat, h.lng).toFixed(1)),
+    }))
+    .sort((a, b) => a.distance_km - b.distance_km);
+
+  // Compute OSRM driving ETAs for top 8 nearest candidates
+  const top8 = sortedByDist.slice(0, 8).map((x) => x.hospital);
+  const osrmEtas = await fetchOsrmEtas(lat, lng, top8);
+
+  const etaFor = (idx: number, distKm: number) =>
+    osrmEtas?.[idx] ?? Math.max(4, Math.round(((distKm * 1.3) / 45) * 60));
+
+  const needsIcu = required_capabilities.includes("icu");
   const isCritical = params.severity === "RED" || ambulance_tier === "ALS";
-  const verifiedWithin80km = pool.filter(
-    (h) => h.capability_verified && haversineKm(lat, lng, h.lat, h.lng) <= 80
-  );
 
-  let eligible =
-    isCritical && verifiedWithin80km.length > 0
-      ? verifiedWithin80km
-      : pool;
+  const hospital_audit: HospitalAuditEntry[] = [];
+  let selected: MatchedHospital | null = null;
+  let partial_capability_match = false;
 
-  if (eligible.length === 0) {
-    eligible = pool;
+  // Waterfall: walk strictly nearest-to-farthest evaluating Gate 1 & Gate 2
+  for (let i = 0; i < sortedByDist.length; i++) {
+    const { hospital: h, distance_km } = sortedByDist[i];
+    const eta_minutes = etaFor(i, distance_km);
+
+    // Gate 1: Clinical Requirement Match
+    const missingCaps = required_capabilities.filter(
+      (c) => !h.capabilities.includes(c)
+    );
+    const gate1Pass =
+      missingCaps.length === 0 &&
+      (!isCritical || h.capability_verified);
+
+    if (!gate1Pass) {
+      if (hospital_audit.length < 8) {
+        hospital_audit.push({
+          hospital_id: h.id,
+          hospital_name: h.shortName,
+          distance_km,
+          eta_mins: eta_minutes,
+          capability_source: h.capability_source,
+          er_status: h.er_status,
+          decision: "SKIPPED",
+          reason:
+            isCritical && !h.capability_verified
+              ? "Unverified OSM clinic for RED/ALS emergency"
+              : `Missing ${missingCaps.slice(0, 3).join(", ")}`,
+        });
+      }
+      continue;
+    }
+
+    // Gate 2: Service Availability
+    const erOk = h.er_status === "AVAILABLE";
+    const icuOk = !needsIcu || h.icu_beds_available > 0;
+    if (!erOk || !icuOk) {
+      if (hospital_audit.length < 8) {
+        hospital_audit.push({
+          hospital_id: h.id,
+          hospital_name: h.shortName,
+          distance_km,
+          eta_mins: eta_minutes,
+          capability_source: h.capability_source,
+          er_status: h.er_status,
+          decision: "SKIPPED",
+          reason:
+            h.er_status === "DIVERT"
+              ? "ER currently on DIVERT"
+              : !icuOk
+              ? "ICU currently at capacity (0 beds)"
+              : `ER status ${h.er_status}`,
+        });
+      }
+      continue;
+    }
+
+    selected = {
+      ...h,
+      distance_km,
+      eta_minutes,
+      coverage_score: 1,
+      total_score: 1,
+    };
+    hospital_audit.push({
+      hospital_id: h.id,
+      hospital_name: h.shortName,
+      distance_km,
+      eta_mins: eta_minutes,
+      capability_source: h.capability_source,
+      er_status: h.er_status,
+      decision: "SELECTED",
+      reason: `Meets ${required_capabilities.slice(0, 3).join(" + ")} & Available`,
+    });
+    break;
   }
 
-  // Shortlist top 6 by distance + capability overlap before calling OSRM
-  const shortlisted = [...eligible]
-    .map((h) => {
-      const distKm = haversineKm(lat, lng, h.lat, h.lng);
-      const matchedCount = required_capabilities.filter((c) =>
-        h.capabilities.includes(c)
-      ).length;
-      const cov = matchedCount / required_capabilities.length;
-      return { h, distKm, cov };
-    })
-    .sort((a, b) => a.distKm - b.distKm - (a.cov - b.cov) * 15)
-    .slice(0, 6)
-    .map((x) => x.h);
+  // Fallback if NO hospital within 60km met 100% of capabilities
+  if (!selected) {
+    const within60 = sortedByDist
+      .filter((x) => x.distance_km <= 60 && x.hospital.er_status !== "DIVERT")
+      .map((x, idx) => {
+        const matched = required_capabilities.filter((c) =>
+          x.hospital.capabilities.includes(c)
+        ).length;
+        const cov = matched / required_capabilities.length;
+        return {
+          ...x,
+          cov,
+          eta_minutes: etaFor(idx, x.distance_km),
+        };
+      })
+      .sort((a, b) => {
+        if (b.cov !== a.cov) return b.cov - a.cov;
+        if (a.hospital.capability_verified !== b.hospital.capability_verified) {
+          return a.hospital.capability_verified ? -1 : 1;
+        }
+        return a.distance_km - b.distance_km;
+      });
 
-  const osrmEtas = await fetchOsrmEtas(lat, lng, shortlisted);
-
-  const capWeight = isCritical ? 0.65 : 0.35;
-  const etaWeight = isCritical ? 0.35 : 0.65;
-
-  const scored: MatchedHospital[] = shortlisted
-    .map((h, idx) => {
-      const distance_km = Number(haversineKm(lat, lng, h.lat, h.lng).toFixed(1));
-      const eta_minutes =
-        osrmEtas?.[idx] ??
-        Math.max(4, Math.round(((distance_km * 1.3) / 45) * 60));
-
-      const matchedCount = required_capabilities.filter((c) =>
-        h.capabilities.includes(c)
-      ).length;
-      const coverage_score = Number(
-        (matchedCount / required_capabilities.length).toFixed(2)
-      );
-      const verifiedBonus = h.capability_verified ? 0.2 : 0;
-      const etaPenalty = Math.min(1, eta_minutes / 90);
-      const total_score = Number(
-        (
-          coverage_score * capWeight +
-          verifiedBonus -
-          etaPenalty * etaWeight
-        ).toFixed(3)
-      );
-
-      return {
-        ...h,
-        distance_km,
-        eta_minutes,
-        coverage_score,
-        total_score,
+    const bestFallback = within60[0] ?? sortedByDist[0];
+    if (bestFallback) {
+      partial_capability_match = true;
+      const fallbackEta =
+        "eta_minutes" in bestFallback
+          ? bestFallback.eta_minutes
+          : etaFor(0, (bestFallback as { distance_km: number }).distance_km);
+      selected = {
+        ...bestFallback.hospital,
+        distance_km: bestFallback.distance_km,
+        eta_minutes: fallbackEta,
+        coverage_score: Number(
+          (
+            required_capabilities.filter((c) =>
+              bestFallback.hospital.capabilities.includes(c)
+            ).length / required_capabilities.length
+          ).toFixed(2)
+        ),
+        total_score: 0.5,
       };
-    })
-    .sort((a, b) => b.total_score - a.total_score);
+      hospital_audit.push({
+        hospital_id: selected.id,
+        hospital_name: selected.shortName,
+        distance_km: selected.distance_km,
+        eta_mins: selected.eta_minutes,
+        capability_source: selected.capability_source,
+        er_status: selected.er_status,
+        decision: "SELECTED",
+        reason: "Partial capability match (nearest available within 60 km)",
+      });
+    }
+  }
 
-  const recommended = scored[0] ?? null;
-
-  // Hub-and-Spoke Golden Hour Support
+  // Hub-and-Spoke Safety: if selected > 20km away, find closer AVAILABLE hospital within 10km
+  const chosenHospital = selected as MatchedHospital | null;
   let stabilization: MatchedHospital | null = null;
-  if (
-    recommended &&
-    (recommended.distance_km > 20 || recommended.eta_minutes > 25)
-  ) {
-    const closerCandidates = pool
-      .filter((h) => h.id !== recommended.id)
-      .map((h) => ({
-        h,
-        dist: haversineKm(lat, lng, h.lat, h.lng),
-      }))
-      .filter((x) => x.dist <= 10)
-      .sort((a, b) => a.dist - b.dist);
-
-    if (closerCandidates[0]) {
-      const c = closerCandidates[0].h;
-      const distKm = Number(closerCandidates[0].dist.toFixed(1));
+  if (chosenHospital && chosenHospital.distance_km > 20) {
+    const closerAvail = sortedByDist.find(
+      (x) =>
+        x.hospital.id !== chosenHospital.id &&
+        x.distance_km <= 10 &&
+        x.hospital.er_status === "AVAILABLE"
+    );
+    if (closerAvail) {
       stabilization = {
-        ...c,
-        distance_km: distKm,
-        eta_minutes: Math.max(3, Math.round(((distKm * 1.3) / 45) * 60)),
+        ...closerAvail.hospital,
+        distance_km: closerAvail.distance_km,
+        eta_minutes: Math.max(
+          3,
+          Math.round(((closerAvail.distance_km * 1.3) / 45) * 60)
+        ),
         coverage_score: 0.25,
         total_score: 0,
       };
     }
   }
 
-  let reason = "No hospitals found in range.";
-  if (recommended) {
-    const capList = required_capabilities.slice(0, 3).join(", ");
-    reason = stabilization
-      ? `Selected ${recommended.shortName} (${recommended.capability_source}) for ${capList} (${recommended.eta_minutes} min ETA); closer ${stabilization.shortName} (${stabilization.distance_km} km) flagged for Golden Hour stabilization.`
-      : `Selected ${recommended.shortName} (${recommended.capability_source}) as nearest verified match for ${capList} (${recommended.distance_km} km, ${recommended.eta_minutes} min ETA).`;
-  }
-
-  const unitId = recommended
-    ? generateSimulatedUnitId(
-        recommended.district,
-        ambulance_tier,
-        params.usedUnitIds ?? new Set()
-      )
-    : null;
+  const skippedCount = hospital_audit.filter((a) => a.decision === "SKIPPED").length;
+  const hospital_match_reason = selected
+    ? `Selected ${selected.shortName} (${selected.capability_source}) at ${selected.distance_km} km (${selected.eta_minutes} min ETA)${
+        skippedCount > 0 ? ` after skipping ${skippedCount} closer under-equipped/busy facility` : ""
+      }.`
+    : "No hospitals found in range.";
 
   return {
-    recommended_hospital: recommended,
+    recommended_hospital: selected,
     stabilization_hospital: stabilization,
-    hospital_match_reason: reason,
+    hospital_match_reason,
+    partial_capability_match,
     required_capabilities,
     ambulance_tier,
-    ambulance_unit_id: unitId,
+    ambulance_unit_id: ambResult.assigned_unit?.unit_id ?? null,
+    assigned_ambulance: ambResult.assigned_unit,
+    ambulance_audit: ambResult.ambulance_audit,
+    hospital_audit,
     dispatch_mode: "simulated_108_unit",
   };
 }

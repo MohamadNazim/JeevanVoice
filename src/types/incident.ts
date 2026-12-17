@@ -10,6 +10,7 @@ export type IncidentStatus =
 
 export type AmbulanceTier = "ALS" | "BLS";
 export type TtsStatus = "ok" | "cached" | "rate_limited" | "failed";
+export type ErStatus = "AVAILABLE" | "LIMITED" | "DIVERT";
 
 export type CapabilityTag =
   | "trauma_l1"
@@ -41,6 +42,10 @@ export interface HospitalRecord {
   capabilities: CapabilityTag[];
   capability_source: CapabilitySource;
   capability_verified: boolean;
+  er_status: ErStatus;
+  icu_beds_available: number;
+  specialists_on_call: string[];
+  ambulance_bay_available: boolean;
   phone?: string;
 }
 
@@ -51,13 +56,61 @@ export interface MatchedHospital extends HospitalRecord {
   total_score: number;
 }
 
+export interface AmbulanceUnit {
+  unit_id: string;
+  base_name: string;
+  district: string;
+  latitude: number;
+  longitude: number;
+  tier: AmbulanceTier;
+  equipment: string[];
+  status: "AVAILABLE" | "DISPATCHED" | "EN_ROUTE";
+  assigned_incident_id: string | null;
+}
+
+export interface AmbulanceAuditEntry {
+  unit_id: string;
+  base_name: string;
+  tier: AmbulanceTier;
+  distance_km: number;
+  eta_mins: number;
+  decision: "SELECTED" | "SKIPPED";
+  reason: string;
+}
+
+export interface HospitalAuditEntry {
+  hospital_id: string;
+  hospital_name: string;
+  distance_km: number;
+  eta_mins: number;
+  capability_source: CapabilitySource;
+  er_status: ErStatus;
+  decision: "SELECTED" | "SKIPPED";
+  reason: string;
+}
+
+export interface AssignedAmbulanceInfo {
+  unit_id: string;
+  base_name: string;
+  district: string;
+  latitude: number;
+  longitude: number;
+  tier: AmbulanceTier;
+  pickup_distance_km: number;
+  pickup_eta_mins: number;
+}
+
 export interface HospitalMatchResult {
   recommended_hospital: MatchedHospital | null;
   stabilization_hospital: MatchedHospital | null;
   hospital_match_reason: string;
+  partial_capability_match?: boolean;
   required_capabilities: CapabilityTag[];
   ambulance_tier: AmbulanceTier;
   ambulance_unit_id: string | null;
+  assigned_ambulance: AssignedAmbulanceInfo | null;
+  ambulance_audit: AmbulanceAuditEntry[];
+  hospital_audit: HospitalAuditEntry[];
   dispatch_mode: "simulated_108_unit";
 }
 
@@ -125,6 +178,10 @@ export interface Incident {
   als_required: boolean;
   ambulance_tier?: AmbulanceTier;
   ambulance_unit_id?: string | null;
+  assigned_ambulance?: AssignedAmbulanceInfo | null;
+  ambulance_audit?: AmbulanceAuditEntry[];
+  hospital_audit?: HospitalAuditEntry[];
+  partial_capability_match?: boolean;
   dispatch_mode?: "simulated_108_unit";
   required_capabilities?: CapabilityTag[];
   cautions: string[];
@@ -178,5 +235,4 @@ export interface FollowupRequest {
   caller_session_id?: string;
 }
 
-// Keep TraumaHospital alias for existing frontend imports
 export type TraumaHospital = HospitalRecord;

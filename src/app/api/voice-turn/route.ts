@@ -10,7 +10,6 @@ import { matchHospitalForIncident } from "@/lib/hospitalMatcher";
 import { checkCrossCallerDeduplication } from "@/lib/deduplication";
 import {
   getIncidentById,
-  getUsedAmbulanceUnitIds,
   listActiveIncidents,
   patchIncident,
   saveNewIncident,
@@ -262,7 +261,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Create new incident (Primary or Distinct #2+)
-    const usedUnitIds = await getUsedAmbulanceUnitIds();
+    const incidentId = crypto.randomUUID();
     const { incidents: existingList } = await listActiveIncidents();
     const sessionCount = existingList.filter(
       (i) => i.caller_session_id === callerSessionId && i.status !== "RESOLVED"
@@ -270,16 +269,16 @@ export async function POST(req: NextRequest) {
     const incidentLabel = `Incident #${sessionCount + 1}`;
 
     const match = await matchHospitalForIncident({
+      incidentId,
       latitude: lat,
       longitude: lng,
       severity: clinical.severity === "NONE" ? "AMBER" : clinical.severity,
       injuries: clinical.injuries,
       clinicalFlags: clinical.clinical_flags,
-      usedUnitIds,
     });
 
     const newIncident: Incident = {
-      id: crypto.randomUUID(),
+      id: incidentId,
       created_at: new Date().toISOString(),
       caller_session_id: callerSessionId,
       parent_incident_id: isDistinctSecond ? activeIncident?.id ?? null : null,
@@ -304,6 +303,10 @@ export async function POST(req: NextRequest) {
       als_required: match.ambulance_tier === "ALS",
       ambulance_tier: match.ambulance_tier,
       ambulance_unit_id: match.ambulance_unit_id,
+      assigned_ambulance: match.assigned_ambulance,
+      ambulance_audit: match.ambulance_audit,
+      hospital_audit: match.hospital_audit,
+      partial_capability_match: match.partial_capability_match,
       dispatch_mode: match.dispatch_mode,
       required_capabilities: match.required_capabilities,
       cautions: clinical.cautions,

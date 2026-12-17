@@ -1,11 +1,12 @@
 import { HospitalRecord } from "@/types/incident";
 import { haversineKm, TN_VERIFIED_HOSPITALS } from "@/lib/hospitals";
+import { applyAvailabilityOverride } from "@/lib/hospitalAvailability";
 
 const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
 ];
-const OVERPASS_TIMEOUT_MS = 2000;
+const OVERPASS_TIMEOUT_MS = 3500;
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
 interface CacheEntry {
@@ -96,6 +97,10 @@ async function queryOverpassRadius(
           capabilities: ["general_er"],
           capability_source: "unverified_osm",
           capability_verified: false,
+          er_status: "AVAILABLE",
+          icu_beds_available: 0,
+          specialists_on_call: [],
+          ambulance_bay_available: true,
         });
       }
       return results;
@@ -113,20 +118,20 @@ export async function discoverNearbyHospitals(
 ): Promise<HospitalRecord[]> {
   const verifiedNearby = TN_VERIFIED_HOSPITALS.filter(
     (h) => haversineKm(lat, lng, h.lat, h.lng) <= 120
-  );
+  ).map(applyAvailabilityOverride);
 
-  // Fast path: if >= 3 verified hospitals exist within 25km, return immediately without blocking on Overpass
+  // Fast path: if >= 4 verified hospitals exist within 25km, return immediately without blocking on Overpass
   const verifiedClose = verifiedNearby.filter(
     (h) => haversineKm(lat, lng, h.lat, h.lng) <= 25
   );
-  if (verifiedClose.length >= 3) {
+  if (verifiedClose.length >= 4) {
     return verifiedNearby;
   }
 
   const cacheKey = `${lat.toFixed(2)},${lng.toFixed(2)}`;
   const cached = discoveryCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
-    return [...verifiedNearby, ...cached.hospitals];
+    return [...verifiedNearby, ...cached.hospitals.map(applyAvailabilityOverride)];
   }
 
   let osmHits = await queryOverpassRadius(lat, lng, 10000);
@@ -146,8 +151,9 @@ export async function discoverNearbyHospitals(
     hospitals: dedupedOsm,
   });
 
-  // Always include statewide verified list so clinical safety filter can find nearest within 80-120km
   const pool =
-    verifiedNearby.length > 0 ? verifiedNearby : TN_VERIFIED_HOSPITALS;
-  return [...pool, ...dedupedOsm];
+    verifiedNearby.length > 0
+      ? verifiedNearby
+      : TN_VERIFIED_HOSPITALS.map(applyAvailabilityOverride);
+  return [...pool, ...dedupedOsm.map(applyAvailabilityOverride)];
 }

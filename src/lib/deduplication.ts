@@ -13,7 +13,6 @@ import {
   matchHospitalForIncident,
 } from "@/lib/hospitalMatcher";
 import {
-  getUsedAmbulanceUnitIds,
   listActiveIncidents,
   patchIncident,
 } from "@/lib/incidentStore";
@@ -243,19 +242,21 @@ export async function checkCrossCallerDeduplication(params: {
     patch.escalation_notes = [...(matched.escalation_notes ?? []), note];
 
     if (capsExpanded && matched.latitude !== null && matched.longitude !== null) {
-      const usedUnitIds = await getUsedAmbulanceUnitIds();
       const rematched = await matchHospitalForIncident({
+        incidentId: matched.id,
         latitude: matched.latitude,
         longitude: matched.longitude,
         severity: escalatedSeverity,
         injuries: mergedInjuries,
         clinicalFlags: params.clinical.clinical_flags,
-        usedUnitIds,
+        skipAmbulanceAssignment: true,
       });
       if (rematched.recommended_hospital) {
         patch.recommended_hospital = rematched.recommended_hospital;
         patch.stabilization_hospital = rematched.stabilization_hospital;
         patch.hospital_match_reason = rematched.hospital_match_reason;
+        patch.hospital_audit = rematched.hospital_audit;
+        patch.partial_capability_match = rematched.partial_capability_match;
         patch.nearest_hospital = rematched.recommended_hospital.name;
         patch.hospital_lat = rematched.recommended_hospital.lat;
         patch.hospital_lng = rematched.recommended_hospital.lng;

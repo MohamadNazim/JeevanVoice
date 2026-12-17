@@ -22,10 +22,12 @@ export default function DispatchMap({ selectedIncident }: DispatchMapProps) {
     provenance: string;
     etaMinutes: number;
     distanceKm: number;
+    pickupUnitId?: string | null;
+    pickupBase?: string | null;
+    pickupEta?: number | null;
     stabilizationName?: string | null;
   } | null>(null);
 
-  // Initialize Leaflet map + static TN verified hospital pins once
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
 
@@ -45,12 +47,12 @@ export default function DispatchMap({ selectedIncident }: DispatchMapProps) {
     const hospGroup = L.layerGroup().addTo(map);
     TN_VERIFIED_HOSPITALS.forEach((h) => {
       const marker = L.circleMarker([h.lat, h.lng], {
-        radius: 5,
+        radius: 4.5,
         fillColor: "#10B981",
         color: "#FFFFFF",
         weight: 1.5,
-        opacity: 0.9,
-        fillOpacity: 0.9,
+        opacity: 0.85,
+        fillOpacity: 0.85,
       });
       marker.bindTooltip(`${h.shortName} (${h.capability_source})`, {
         direction: "top",
@@ -70,7 +72,7 @@ export default function DispatchMap({ selectedIncident }: DispatchMapProps) {
     };
   }, []);
 
-  // Update incident pin, accuracy ring, and OSRM route without flickering on polling ticks
+  // Plot 3 markers + 2 routes (Ambulance Base -> Scene, Scene -> Receiving Hospital)
   useEffect(() => {
     const map = mapRef.current;
     const group = routeLayerRef.current;
@@ -96,10 +98,14 @@ export default function DispatchMap({ selectedIncident }: DispatchMapProps) {
     const incLng = selectedIncident.longitude;
     const hospLat = selectedIncident.hospital_lat;
     const hospLng = selectedIncident.hospital_lng;
+    const amb = selectedIncident.assigned_ambulance;
     const accuracy = selectedIncident.accuracy ?? 0;
+
     const routeKey = `${selectedIncident.id}:${incLat.toFixed(5)}:${incLng.toFixed(
       5
-    )}:${hospLat.toFixed(5)}:${hospLng.toFixed(5)}:${Math.round(accuracy)}`;
+    )}:${hospLat.toFixed(5)}:${hospLng.toFixed(5)}:${amb?.unit_id ?? "none"}:${Math.round(
+      accuracy
+    )}`;
 
     if (lastRouteKeyRef.current === routeKey) {
       return;
@@ -107,7 +113,7 @@ export default function DispatchMap({ selectedIncident }: DispatchMapProps) {
     lastRouteKeyRef.current = routeKey;
     group.clearLayers();
 
-    // Translucent GPS accuracy ring
+    // Accuracy ring around scene
     if (accuracy > 0) {
       L.circle([incLat, incLng], {
         radius: Math.min(Math.max(accuracy, 20), 800),
@@ -119,8 +125,25 @@ export default function DispatchMap({ selectedIncident }: DispatchMapProps) {
       }).addTo(group);
     }
 
-    // Incident pin
-    const incidentMarker = L.circleMarker([incLat, incLng], {
+    // Marker 1: Ambulance Base (if assigned)
+    if (amb) {
+      const ambMarker = L.circleMarker([amb.latitude, amb.longitude], {
+        radius: 8,
+        fillColor: "#38BDF8",
+        color: "#FFFFFF",
+        weight: 2.5,
+        opacity: 1,
+        fillOpacity: 1,
+      });
+      ambMarker.bindTooltip(
+        `${amb.unit_id} (${amb.tier}) · ${amb.base_name}`,
+        { direction: "top" }
+      );
+      ambMarker.addTo(group);
+    }
+
+    // Marker 2: Accident Scene
+    const sceneMarker = L.circleMarker([incLat, incLng], {
       radius: 10,
       fillColor:
         selectedIncident.severity === "RED"
@@ -133,13 +156,27 @@ export default function DispatchMap({ selectedIncident }: DispatchMapProps) {
       opacity: 1,
       fillOpacity: 1,
     });
-    incidentMarker.bindTooltip(
-      `${selectedIncident.incident_label ?? "Incident"} · ${
+    sceneMarker.bindTooltip(
+      `${selectedIncident.incident_label ?? "Scene"} · ${
         selectedIncident.severity
       } (${selectedIncident.victim_count} victims)`,
       { direction: "top" }
     );
-    incidentMarker.addTo(group);
+    sceneMarker.addTo(group);
+
+    // Marker 3: Receiving Hospital
+    const hospMarker = L.circleMarker([hospLat, hospLng], {
+      radius: 9,
+      fillColor: "#10B981",
+      color: "#FFFFFF",
+      weight: 3,
+      opacity: 1,
+      fillOpacity: 1,
+    });
+    hospMarker.bindTooltip(`Receiving: ${selectedIncident.nearest_hospital}`, {
+      direction: "top",
+    });
+    hospMarker.addTo(group);
 
     const hospName = selectedIncident.nearest_hospital;
     const provenance =
@@ -155,14 +192,23 @@ export default function DispatchMap({ selectedIncident }: DispatchMapProps) {
 
     let cancelled = false;
 
-    const drawRoute = async () => {
+    const fetchOsrmLine = async (
+      fromLat: number,
+      fromLng: number,
+      toLat: number,
+      toLng: number
+    ): Promise<{
+      coords: [number, number][];
+      durationMin: number;
+      distKm: number;
+    } | null> => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2000);
+      const timer = setTimeout(() => controller.abort(), 2200);
       try {
-        const url = `https://router.project-osrm.org/route/v1/driving/${incLng},${incLat};${hospLng},${hospLat}?overview=full&geometries=geojson`;
+        const url = `https://router.project-osrm.org/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson`;
         const res = await fetch(url, { signal: controller.signal });
         clearTimeout(timer);
-        if (!res.ok) throw new Error("OSRM failed");
+        if (!res.ok) return null;
         const data = (await res.json()) as {
           routes?: {
             duration: number;
@@ -170,54 +216,75 @@ export default function DispatchMap({ selectedIncident }: DispatchMapProps) {
             geometry: { coordinates: [number, number][] };
           }[];
         };
-
         const route = data.routes?.[0];
-        if (!route || cancelled) throw new Error("No route");
-
-        const latLngs: [number, number][] = route.geometry.coordinates.map(
-          ([lng, lat]) => [lat, lng]
-        );
-        const polyline = L.polyline(latLngs, {
-          color: "#FFFFFF",
-          weight: 4,
-          opacity: 0.9,
-        }).addTo(group);
-
-        map.fitBounds(polyline.getBounds(), { padding: [60, 60] });
-        setRouteInfo({
-          hospitalName: hospName,
-          provenance,
-          etaMinutes: Math.max(3, Math.round(route.duration / 60)),
-          distanceKm: Number((route.distance / 1000).toFixed(1)),
-          stabilizationName: stabName,
-        });
+        if (!route) return null;
+        return {
+          coords: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+          durationMin: Math.max(2, Math.round(route.duration / 60)),
+          distKm: Number((route.distance / 1000).toFixed(1)),
+        };
       } catch {
         clearTimeout(timer);
-        if (cancelled) return;
-        const fallbackLine = L.polyline(
-          [
-            [incLat, incLng],
-            [hospLat, hospLng],
-          ],
-          {
-            color: "#FFFFFF",
-            weight: 3,
-            dashArray: "6 6",
-            opacity: 0.85,
-          }
-        ).addTo(group);
-        map.fitBounds(fallbackLine.getBounds(), { padding: [60, 60] });
-        setRouteInfo({
-          hospitalName: hospName,
-          provenance,
-          etaMinutes: fallbackEta,
-          distanceKm: fallbackDist,
-          stabilizationName: stabName,
-        });
+        return null;
       }
     };
 
-    drawRoute();
+    const drawTwoLegRoutes = async () => {
+      const boundsPoints: [number, number][] = [
+        [incLat, incLng],
+        [hospLat, hospLng],
+      ];
+
+      // Leg 1: Ambulance Base -> Scene (dashed sky-blue)
+      if (amb) {
+        boundsPoints.push([amb.latitude, amb.longitude]);
+        const leg1 = await fetchOsrmLine(
+          amb.latitude,
+          amb.longitude,
+          incLat,
+          incLng
+        );
+        if (cancelled) return;
+        const leg1Coords = leg1?.coords ?? [
+          [amb.latitude, amb.longitude],
+          [incLat, incLng],
+        ];
+        L.polyline(leg1Coords, {
+          color: "#38BDF8",
+          weight: 3.5,
+          dashArray: "7 6",
+          opacity: 0.95,
+        }).addTo(group);
+      }
+
+      // Leg 2: Scene -> Receiving Hospital (solid white)
+      const leg2 = await fetchOsrmLine(incLat, incLng, hospLat, hospLng);
+      if (cancelled) return;
+      const leg2Coords = leg2?.coords ?? [
+        [incLat, incLng],
+        [hospLat, hospLng],
+      ];
+      L.polyline(leg2Coords, {
+        color: "#FFFFFF",
+        weight: 4,
+        dashArray: leg2 ? undefined : "6 6",
+        opacity: 0.92,
+      }).addTo(group);
+
+      map.fitBounds(L.latLngBounds(boundsPoints), { padding: [60, 60] });
+      setRouteInfo({
+        hospitalName: hospName,
+        provenance,
+        etaMinutes: leg2?.durationMin ?? fallbackEta,
+        distanceKm: leg2?.distKm ?? fallbackDist,
+        pickupUnitId: amb?.unit_id ?? null,
+        pickupBase: amb?.base_name ?? null,
+        pickupEta: amb?.pickup_eta_mins ?? null,
+        stabilizationName: stabName,
+      });
+    };
+
+    drawTwoLegRoutes();
 
     return () => {
       cancelled = true;
@@ -228,27 +295,33 @@ export default function DispatchMap({ selectedIncident }: DispatchMapProps) {
     <div className="relative h-full w-full bg-[#041A3B]">
       <div ref={mapContainerRef} className="h-full w-full" />
 
-      {/* Floating Pure White Hospital ETA Card */}
+      {/* Floating Dark-Glass Two-Leg Route ETA Card */}
       {routeInfo && (
-        <div className="absolute right-5 bottom-5 z-[500] w-80 rounded-3xl bg-white p-4 text-[#041A3B] shadow-2xl">
+        <div className="absolute right-5 bottom-5 z-[500] w-80 rounded-3xl border border-white/15 bg-[#081E42]/90 p-4 text-white shadow-2xl backdrop-blur-md">
           <div className="flex items-center justify-between">
-            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#10B981]">
+            <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
               {routeInfo.provenance}
             </span>
-            <span className="font-mono-telemetry text-xs font-semibold text-[#041A3B]">
-              ETA {routeInfo.etaMinutes} min
+            <span className="font-mono-telemetry text-xs font-semibold text-white">
+              Transfer {routeInfo.etaMinutes}m
             </span>
           </div>
-          <p className="mt-1.5 text-sm font-semibold leading-snug">
+          <p className="mt-1.5 text-sm font-semibold leading-snug text-white">
             {routeInfo.hospitalName}
           </p>
           {routeInfo.distanceKm > 0 && (
-            <p className="font-mono-telemetry mt-0.5 text-xs text-slate-500">
-              {routeInfo.distanceKm} km driving route
+            <p className="font-mono-telemetry mt-0.5 text-xs text-slate-300">
+              {routeInfo.distanceKm} km scene → hospital
+            </p>
+          )}
+          {routeInfo.pickupUnitId && (
+            <p className="mt-1.5 rounded-xl border border-sky-400/20 bg-sky-500/15 px-2.5 py-1 text-[11px] font-medium text-sky-200">
+              Pickup: {routeInfo.pickupUnitId} ({routeInfo.pickupBase} ·{" "}
+              {routeInfo.pickupEta}m)
             </p>
           )}
           {routeInfo.stabilizationName && (
-            <p className="mt-1.5 rounded-xl bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800">
+            <p className="mt-1.5 rounded-xl border border-amber-400/25 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-200">
               Stabilization ER: {routeInfo.stabilizationName}
             </p>
           )}

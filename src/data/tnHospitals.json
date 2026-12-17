@@ -23,7 +23,14 @@
     ],
     "capability_source": "verified_taei",
     "capability_verified": true,
-    "phone": "044-25305000"
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "stanley-chennai",
@@ -49,7 +56,14 @@
     ],
     "capability_source": "verified_taei",
     "capability_verified": true,
-    "phone": "044-25281347"
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "kilpauk-chennai",
@@ -75,16 +89,56 @@
     ],
     "capability_source": "verified_taei",
     "capability_verified": true,
-    "phone": "044-26412872"
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
-    "id": "chengalpattu-gmc",
-    "name": "Chengalpattu Government Medical College Hospital",
-    "shortName": "Chengalpattu Govt MC",
-    "district": "Chengalpattu",
+    "id": "omandarur-chennai",
+    "name": "Government Omandurar Medical College Hospital",
+    "shortName": "Omandurar GMC",
+    "district": "Chennai",
     "zone": "North-Chennai",
-    "lat": 12.675783,
-    "lng": 79.979644,
+    "lat": 13.067361,
+    "lng": 80.276799,
+    "capabilities": [
+      "trauma_l1",
+      "neurosurgery",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "spine",
+      "cardiology",
+      "burns",
+      "pediatrics_picu",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "royapettah-chennai",
+    "name": "Government Royapettah Hospital",
+    "shortName": "Royapettah GH",
+    "district": "Chennai",
+    "zone": "North-Chennai",
+    "lat": 13.054491,
+    "lng": 80.26515,
     "capabilities": [
       "trauma_l1",
       "neurosurgery",
@@ -98,7 +152,14 @@
     ],
     "capability_source": "verified_taei",
     "capability_verified": true,
-    "phone": "044-27428301"
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "sri-ramachandra-porur",
@@ -123,7 +184,14 @@
     ],
     "capability_source": "verified_registry",
     "capability_verified": true,
-    "phone": "044-45928500"
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "miot-chennai",
@@ -148,7 +216,14 @@
     ],
     "capability_source": "verified_registry",
     "capability_verified": true,
-    "phone": "044-42002288"
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "apollo-greams-chennai",
@@ -173,7 +248,78 @@
     ],
     "capability_source": "verified_registry",
     "capability_verified": true,
-    "phone": "044-28293333"
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "apollo-omr",
+    "name": "Apollo Speciality Hospitals OMR Perungudi",
+    "shortName": "Apollo OMR",
+    "district": "Chennai",
+    "zone": "North-Chennai",
+    "lat": 12.915081,
+    "lng": 80.229773,
+    "capabilities": [
+      "trauma_l1",
+      "neurosurgery",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "spine",
+      "cardiology",
+      "pediatrics_picu",
+      "general_er"
+    ],
+    "capability_source": "verified_registry",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "gleneagles-perumbakkam",
+    "name": "Gleneagles HealthCity Perumbakkam",
+    "shortName": "Gleneagles Perumbakkam",
+    "district": "Chennai",
+    "zone": "North-Chennai",
+    "lat": 12.898217,
+    "lng": 80.206111,
+    "capabilities": [
+      "trauma_l1",
+      "neurosurgery",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "spine",
+      "cardiology",
+      "pediatrics_picu",
+      "general_er"
+    ],
+    "capability_source": "verified_registry",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "kauvery-chennai",
@@ -198,7 +344,243 @@
     ],
     "capability_source": "verified_registry",
     "capability_verified": true,
-    "phone": "044-40006000"
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "vijaya-vadapalani",
+    "name": "Vijaya Hospital Vadapalani",
+    "shortName": "Vijaya Vadapalani",
+    "district": "Chennai",
+    "zone": "North-Chennai",
+    "lat": 13.047583,
+    "lng": 80.206972,
+    "capabilities": [
+      "trauma_l1",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_registry",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Emergency Physician",
+      "Orthopaedic Surgeon"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "chengalpattu-gmc",
+    "name": "Chengalpattu Government Medical College Hospital",
+    "shortName": "Chengalpattu Govt MC",
+    "district": "Chengalpattu",
+    "zone": "North-Chennai",
+    "lat": 12.675783,
+    "lng": 79.979644,
+    "capabilities": [
+      "trauma_l1",
+      "neurosurgery",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "spine",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "srm-kattankulathur",
+    "name": "SRM Medical College Hospital and Research Centre Kattankulathur",
+    "shortName": "SRM Medical College",
+    "district": "Chengalpattu",
+    "zone": "North-Chennai",
+    "lat": 12.82104,
+    "lng": 80.047958,
+    "capabilities": [
+      "trauma_l1",
+      "neurosurgery",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "spine",
+      "cardiology",
+      "pediatrics_picu",
+      "general_er"
+    ],
+    "capability_source": "verified_registry",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "tagore-rathinamangalam",
+    "name": "Tagore Medical College Hospital Rathinamangalam",
+    "shortName": "Tagore Medical College",
+    "district": "Chengalpattu",
+    "zone": "North-Chennai",
+    "lat": 12.860133,
+    "lng": 80.135874,
+    "capabilities": [
+      "trauma_l1",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_registry",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Emergency Physician",
+      "Orthopaedic Surgeon"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "chettinad-kelambakkam",
+    "name": "Chettinad Hospital and Research Institute Kelambakkam",
+    "shortName": "Chettinad Health City",
+    "district": "Chengalpattu",
+    "zone": "North-Chennai",
+    "lat": 12.796292,
+    "lng": 80.216072,
+    "capabilities": [
+      "trauma_l1",
+      "neurosurgery",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "spine",
+      "cardiology",
+      "pediatrics_picu",
+      "general_er"
+    ],
+    "capability_source": "verified_registry",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "karpaga-madurantakam",
+    "name": "Karpaga Vinayaga Institute of Medical Sciences Madurantakam",
+    "shortName": "Karpaga Vinayaga MC",
+    "district": "Chengalpattu",
+    "zone": "North-Chennai",
+    "lat": 12.592882,
+    "lng": 79.911343,
+    "capabilities": [
+      "trauma_l1",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_registry",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Emergency Physician",
+      "Orthopaedic Surgeon"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "hindu-mission-tambaram",
+    "name": "Hindu Mission Hospital Tambaram",
+    "shortName": "Hindu Mission Tambaram",
+    "district": "Chengalpattu",
+    "zone": "North-Chennai",
+    "lat": 12.923962,
+    "lng": 80.113932,
+    "capabilities": [
+      "trauma_l1",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_registry",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Emergency Physician",
+      "Orthopaedic Surgeon"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "deepam-tambaram",
+    "name": "Deepam Hospital Tambaram",
+    "shortName": "Deepam Tambaram",
+    "district": "Chengalpattu",
+    "zone": "North-Chennai",
+    "lat": 12.92941,
+    "lng": 80.117438,
+    "capabilities": [
+      "trauma_l1",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_registry",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Emergency Physician",
+      "Orthopaedic Surgeon"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "parvathy-chromepet",
@@ -210,16 +592,248 @@
     "lng": 80.136745,
     "capabilities": [
       "trauma_l1",
-      "orthopaedics",
-      "spine",
-      "icu",
-      "emergency_ot",
       "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
       "general_er"
     ],
     "capability_source": "verified_registry",
     "capability_verified": true,
-    "phone": "044-22382248"
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Emergency Physician",
+      "Orthopaedic Surgeon"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "gh-tambaram",
+    "name": "Government Hospital Tambaram",
+    "shortName": "Tambaram GH",
+    "district": "Chengalpattu",
+    "zone": "North-Chennai",
+    "lat": 12.94505,
+    "lng": 80.13456,
+    "capabilities": [
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 0,
+    "specialists_on_call": [
+      "Duty Medical Officer"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "gh-madurantakam",
+    "name": "Government Hospital Madurantakam",
+    "shortName": "Madurantakam GH",
+    "district": "Chengalpattu",
+    "zone": "North-Chennai",
+    "lat": 12.509349,
+    "lng": 79.89036,
+    "capabilities": [
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 0,
+    "specialists_on_call": [
+      "Duty Medical Officer"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "dhq-kancheepuram",
+    "name": "Government Headquarters Hospital Kancheepuram",
+    "shortName": "Kancheepuram DHQ",
+    "district": "Kancheepuram",
+    "zone": "North-Chennai",
+    "lat": 12.83311,
+    "lng": 79.710257,
+    "capabilities": [
+      "icu",
+      "ct_24x7",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Emergency Physician",
+      "Orthopaedic Surgeon"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "meenakshi-kancheepuram",
+    "name": "Meenakshi Medical College Hospital Kancheepuram",
+    "shortName": "Meenakshi MC",
+    "district": "Kancheepuram",
+    "zone": "North-Chennai",
+    "lat": 12.872692,
+    "lng": 79.724087,
+    "capabilities": [
+      "trauma_l1",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_registry",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Emergency Physician",
+      "Orthopaedic Surgeon"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "saveetha-thandalam",
+    "name": "Saveetha Medical College Hospital Thandalam",
+    "shortName": "Saveetha Medical College",
+    "district": "Kancheepuram",
+    "zone": "North-Chennai",
+    "lat": 13.024623,
+    "lng": 80.017333,
+    "capabilities": [
+      "trauma_l1",
+      "neurosurgery",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "spine",
+      "cardiology",
+      "pediatrics_picu",
+      "general_er"
+    ],
+    "capability_source": "verified_registry",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "gh-sriperumbudur",
+    "name": "Government Hospital Sriperumbudur",
+    "shortName": "Sriperumbudur GH",
+    "district": "Kancheepuram",
+    "zone": "North-Chennai",
+    "lat": 12.94505,
+    "lng": 80.13456,
+    "capabilities": [
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 0,
+    "specialists_on_call": [
+      "Duty Medical Officer"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "gmc-thiruvallur",
+    "name": "Government Thiruvallur Medical College Hospital",
+    "shortName": "Thiruvallur GMC",
+    "district": "Thiruvallur",
+    "zone": "North-Chennai",
+    "lat": 13.127107,
+    "lng": 79.911093,
+    "capabilities": [
+      "trauma_l1",
+      "neurosurgery",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "spine",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "gh-ponneri",
+    "name": "Government Hospital Ponneri",
+    "shortName": "Ponneri GH",
+    "district": "Thiruvallur",
+    "zone": "North-Chennai",
+    "lat": 13.419168,
+    "lng": 80.317733,
+    "capabilities": [
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 0,
+    "specialists_on_call": [
+      "Duty Medical Officer"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "acs-velappanchavadi",
+    "name": "ACS Medical College and Hospital",
+    "shortName": "ACS Medical College",
+    "district": "Thiruvallur",
+    "zone": "North-Chennai",
+    "lat": 13.059601,
+    "lng": 80.127579,
+    "capabilities": [
+      "trauma_l1",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_registry",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Emergency Physician",
+      "Orthopaedic Surgeon"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "cmc-vellore",
@@ -245,7 +859,14 @@
     ],
     "capability_source": "verified_registry",
     "capability_verified": true,
-    "phone": "0416-2281000"
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "gvmc-vellore",
@@ -267,29 +888,15 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
-  },
-  {
-    "id": "gtmc-tiruvannamalai",
-    "name": "Government Tiruvannamalai Medical College Hospital",
-    "shortName": "Govt Tiruvannamalai MC",
-    "district": "Tiruvannamalai",
-    "zone": "North-Vellore",
-    "lat": 12.22594,
-    "lng": 79.066074,
-    "capabilities": [
-      "trauma_l1",
-      "neurosurgery",
-      "ct_24x7",
-      "icu",
-      "blood_bank",
-      "emergency_ot",
-      "orthopaedics",
-      "spine",
-      "general_er"
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
     ],
-    "capability_source": "verified_taei",
-    "capability_verified": true
+    "ambulance_bay_available": true
   },
   {
     "id": "naruvi-vellore",
@@ -313,7 +920,124 @@
       "general_er"
     ],
     "capability_source": "verified_registry",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "scudder-ranipet",
+    "name": "Scudder Memorial Hospital Ranipet",
+    "shortName": "Scudder Ranipet",
+    "district": "Ranipet",
+    "zone": "North-Vellore",
+    "lat": 12.934201,
+    "lng": 79.325491,
+    "capabilities": [
+      "trauma_l1",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_registry",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Emergency Physician",
+      "Orthopaedic Surgeon"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "gh-walajapet",
+    "name": "Government Headquarters Hospital Walajapet",
+    "shortName": "Walajapet DHQ",
+    "district": "Ranipet",
+    "zone": "North-Vellore",
+    "lat": 12.924747,
+    "lng": 79.3576,
+    "capabilities": [
+      "icu",
+      "ct_24x7",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Emergency Physician",
+      "Orthopaedic Surgeon"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "gh-tirupattur",
+    "name": "Government Headquarters Hospital Tirupattur",
+    "shortName": "Tirupattur DHQ",
+    "district": "Tirupattur",
+    "zone": "North-Vellore",
+    "lat": 12.796764,
+    "lng": 78.690028,
+    "capabilities": [
+      "icu",
+      "ct_24x7",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Emergency Physician",
+      "Orthopaedic Surgeon"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "gtmc-tiruvannamalai",
+    "name": "Government Tiruvannamalai Medical College Hospital",
+    "shortName": "Govt Tiruvannamalai MC",
+    "district": "Tiruvannamalai",
+    "zone": "North-Vellore",
+    "lat": 12.22594,
+    "lng": 79.066074,
+    "capabilities": [
+      "trauma_l1",
+      "neurosurgery",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "spine",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "gvmc-villupuram",
@@ -335,7 +1059,36 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "gh-tindivanam",
+    "name": "Government Hospital Tindivanam",
+    "shortName": "Tindivanam GH",
+    "district": "Villupuram",
+    "zone": "Central-East",
+    "lat": 12.241204,
+    "lng": 79.651682,
+    "capabilities": [
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 0,
+    "specialists_on_call": [
+      "Duty Medical Officer"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "gcmc-cuddalore",
@@ -357,7 +1110,41 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "dhq-cuddalore",
+    "name": "Government Headquarters Hospital Cuddalore",
+    "shortName": "Cuddalore DHQ",
+    "district": "Cuddalore",
+    "zone": "Central-East",
+    "lat": 11.756503,
+    "lng": 79.759353,
+    "capabilities": [
+      "icu",
+      "ct_24x7",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Emergency Physician",
+      "Orthopaedic Surgeon"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "gmkmc-salem",
@@ -382,51 +1169,15 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
-  },
-  {
-    "id": "gdmc-dharmapuri",
-    "name": "Government Dharmapuri Medical College Hospital",
-    "shortName": "Govt Dharmapuri MC",
-    "district": "Dharmapuri",
-    "zone": "West-Salem",
-    "lat": 12.123002,
-    "lng": 78.156832,
-    "capabilities": [
-      "trauma_l1",
-      "neurosurgery",
-      "ct_24x7",
-      "icu",
-      "blood_bank",
-      "emergency_ot",
-      "orthopaedics",
-      "spine",
-      "general_er"
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
     ],
-    "capability_source": "verified_taei",
-    "capability_verified": true
-  },
-  {
-    "id": "gkmc-krishnagiri",
-    "name": "Government Krishnagiri Medical College Hospital",
-    "shortName": "Govt Krishnagiri MC",
-    "district": "Krishnagiri",
-    "zone": "West-Salem",
-    "lat": 12.524644,
-    "lng": 78.219916,
-    "capabilities": [
-      "trauma_l1",
-      "neurosurgery",
-      "ct_24x7",
-      "icu",
-      "blood_bank",
-      "emergency_ot",
-      "orthopaedics",
-      "spine",
-      "general_er"
-    ],
-    "capability_source": "verified_taei",
-    "capability_verified": true
+    "ambulance_bay_available": true
   },
   {
     "id": "manipal-salem",
@@ -450,7 +1201,75 @@
       "general_er"
     ],
     "capability_source": "verified_registry",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "gdmc-dharmapuri",
+    "name": "Government Dharmapuri Medical College Hospital",
+    "shortName": "Govt Dharmapuri MC",
+    "district": "Dharmapuri",
+    "zone": "West-Salem",
+    "lat": 12.123002,
+    "lng": 78.156832,
+    "capabilities": [
+      "trauma_l1",
+      "neurosurgery",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "spine",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
+  },
+  {
+    "id": "gkmc-krishnagiri",
+    "name": "Government Krishnagiri Medical College Hospital",
+    "shortName": "Govt Krishnagiri MC",
+    "district": "Krishnagiri",
+    "zone": "West-Salem",
+    "lat": 12.524644,
+    "lng": 78.219916,
+    "capabilities": [
+      "trauma_l1",
+      "neurosurgery",
+      "ct_24x7",
+      "icu",
+      "blood_bank",
+      "emergency_ot",
+      "orthopaedics",
+      "spine",
+      "general_er"
+    ],
+    "capability_source": "verified_taei",
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "cmch-coimbatore",
@@ -475,7 +1294,15 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "kmch-coimbatore",
@@ -499,7 +1326,15 @@
       "general_er"
     ],
     "capability_source": "verified_registry",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "psg-coimbatore",
@@ -523,7 +1358,15 @@
       "general_er"
     ],
     "capability_source": "verified_registry",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "gemc-erode",
@@ -545,7 +1388,15 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "gtmc-tiruppur",
@@ -567,7 +1418,15 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "mgmgh-trichy",
@@ -592,7 +1451,15 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "kauvery-trichy",
@@ -616,7 +1483,15 @@
       "general_er"
     ],
     "capability_source": "verified_registry",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "tmch-thanjavur",
@@ -641,7 +1516,15 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "gkmc-karur",
@@ -663,7 +1546,15 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "gtmc-thiruvarur",
@@ -685,7 +1576,15 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "grh-madurai",
@@ -710,7 +1609,15 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "meenakshi-madurai",
@@ -734,7 +1641,15 @@
       "general_er"
     ],
     "capability_source": "verified_registry",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "apollo-madurai",
@@ -758,7 +1673,15 @@
       "general_er"
     ],
     "capability_source": "verified_registry",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "gtmc-theni",
@@ -780,7 +1703,15 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "gsmc-sivagangai",
@@ -802,7 +1733,15 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "gdmc-dindigul",
@@ -824,7 +1763,15 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "tvmch-tirunelveli",
@@ -849,7 +1796,15 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   },
   {
     "id": "tgmc-thoothukudi",
@@ -871,6 +1826,14 @@
       "general_er"
     ],
     "capability_source": "verified_taei",
-    "capability_verified": true
+    "capability_verified": true,
+    "er_status": "AVAILABLE",
+    "icu_beds_available": 6,
+    "specialists_on_call": [
+      "Trauma Surgeon",
+      "Neurosurgeon",
+      "Intensivist"
+    ],
+    "ambulance_bay_available": true
   }
 ]

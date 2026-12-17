@@ -5,6 +5,8 @@ import {
 } from "@/lib/incidentStore";
 import { getFallbackIncidents } from "@/lib/fallbackStore";
 import { matchHospitalForIncident } from "@/lib/hospitalMatcher";
+import { releaseAllUnits, releaseUnitByIncidentId } from "@/lib/ambulanceFleet";
+import { resetHospitalAvailability } from "@/lib/hospitalAvailability";
 import { Incident, IncidentStatus } from "@/types/incident";
 
 export async function GET() {
@@ -24,6 +26,7 @@ export async function PATCH(req: NextRequest) {
       location_name?: string | null;
       transcript?: string;
       spoken_response?: string;
+      rematch_hospital?: boolean;
     };
 
     try {
@@ -58,30 +61,56 @@ export async function PATCH(req: NextRequest) {
       patch.is_manual_pin = body.is_manual_pin;
     }
 
+    if (body.status === "RESOLVED") {
+      releaseUnitByIncidentId(body.id);
+    }
+
     if (
-      typeof body.latitude === "number" &&
-      typeof body.longitude === "number" &&
-      !Number.isNaN(body.latitude) &&
-      !Number.isNaN(body.longitude)
+      body.rematch_hospital ||
+      (typeof body.latitude === "number" &&
+        typeof body.longitude === "number" &&
+        !Number.isNaN(body.latitude) &&
+        !Number.isNaN(body.longitude))
     ) {
-      patch.latitude = body.latitude;
-      patch.longitude = body.longitude;
       const { incidents } = await listActiveIncidents();
       const existing = incidents.find((i) => i.id === body.id);
+      const targetLat =
+        typeof body.latitude === "number" && !Number.isNaN(body.latitude)
+          ? body.latitude
+          : existing?.latitude ?? null;
+      const targetLng =
+        typeof body.longitude === "number" && !Number.isNaN(body.longitude)
+          ? body.longitude
+          : existing?.longitude ?? null;
+
+      if (typeof body.latitude === "number" && typeof body.longitude === "number") {
+        patch.latitude = body.latitude;
+        patch.longitude = body.longitude;
+      }
+
       const match = await matchHospitalForIncident({
-        latitude: body.latitude,
-        longitude: body.longitude,
+        incidentId: body.id,
+        latitude: targetLat,
+        longitude: targetLng,
         severity: existing?.severity ?? "AMBER",
         injuries: existing?.injuries ?? [],
         clinicalFlags: existing?.clinical_flags,
+        skipAmbulanceAssignment: Boolean(existing?.assigned_ambulance),
       });
       patch.recommended_hospital = match.recommended_hospital;
       patch.stabilization_hospital = match.stabilization_hospital;
       patch.hospital_match_reason = match.hospital_match_reason;
+      patch.hospital_audit = match.hospital_audit;
+      patch.partial_capability_match = match.partial_capability_match;
       patch.nearest_hospital = match.recommended_hospital?.name ?? null;
       patch.hospital_lat = match.recommended_hospital?.lat ?? null;
       patch.hospital_lng = match.recommended_hospital?.lng ?? null;
       patch.eta_minutes = match.recommended_hospital?.eta_minutes ?? null;
+      if (!existing?.assigned_ambulance && match.assigned_ambulance) {
+        patch.assigned_ambulance = match.assigned_ambulance;
+        patch.ambulance_unit_id = match.ambulance_unit_id;
+        patch.ambulance_audit = match.ambulance_audit;
+      }
     }
 
     const { incident, storage } = await patchIncident(body.id, patch);
@@ -112,5 +141,7 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE() {
   const list = getFallbackIncidents();
   list.length = 0;
+  releaseAllUnits();
+  resetHospitalAvailability();
   return NextResponse.json({ ok: true });
 }

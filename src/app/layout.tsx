@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "JeevanVoice · 108 Emergency Medical Triage & Dispatch",
+  title: "JeevanVoice · Cognu Medical AI 108 Command",
   description:
-    "Real-time multilingual emergency medical triage and 108 ALS ambulance dispatch platform.",
+    "Next-generation Cognu Medical AI 108 emergency voice triage and ambulance dispatch command center.",
 };
 
 export default function RootLayout({
@@ -22,11 +22,11 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
         <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap"
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-screen bg-[#041A3B] text-white antialiased">
+      <body className="min-h-screen bg-[#031024] text-white antialiased">
         {children}
       </body>
     </html>

@@ -19,6 +19,7 @@ import { Incident, LanguageCode, Modality, TtsStatus } from "@/types/incident";
 import { getSupabaseClient } from "@/lib/supabase";
 import { buildSmsFromIncident, buildSmsPayload } from "@/lib/smsTelemetry";
 import { useAccurateLocation } from "@/hooks/useAccurateLocation";
+import { JeevanVoiceBrand } from "@/components/JeevanVoiceBrand";
 
 const PinPickerMap = dynamic(() => import("@/components/PinPickerMap"), {
   ssr: false,
@@ -820,23 +821,10 @@ export default function BystanderPage() {
 
       {/* Top Bar + Modality Toggle + Multi-Incident Strip + Status Cards */}
       <div className="relative z-10 mx-auto w-full max-w-md space-y-4">
-        <header className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-[#041A3B]">
-              <svg
-                viewBox="0 0 24 24"
-                className="h-4 w-4 fill-current"
-                aria-hidden="true"
-              >
-                <path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6V3z" />
-              </svg>
-            </div>
-            <span className="text-base font-semibold tracking-tight text-white">
-              JeevanVoice
-            </span>
-          </div>
+        <header className="flex items-center justify-between gap-2">
+          <JeevanVoiceBrand iconSize={42} wordmarkSize={19} />
 
-          <div className="flex items-center rounded-full bg-white/10 p-0.5 text-xs">
+          <div className="flex items-center rounded-full border border-white/10 bg-white/10 p-0.5 text-xs">
             {(
               [
                 { code: "ta", label: "தமிழ்" },
@@ -942,15 +930,18 @@ export default function BystanderPage() {
             <div className="flex items-center gap-2.5">
               <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#10B981]" />
               <span className="text-sm font-semibold">
-                {activeIncident.ambulance_tier ?? "ALS"} Ambulance En Route
-                {activeIncident.eta_minutes
-                  ? ` · ETA ${activeIncident.eta_minutes} mins`
-                  : ""}
+                {activeIncident.assigned_ambulance
+                  ? `${activeIncident.assigned_ambulance.tier} Unit ${activeIncident.assigned_ambulance.unit_id} dispatched from ${activeIncident.assigned_ambulance.base_name} · ETA ${activeIncident.assigned_ambulance.pickup_eta_mins} mins`
+                  : `${activeIncident.ambulance_tier ?? "ALS"} Ambulance En Route${
+                      activeIncident.eta_minutes
+                        ? ` · ETA ${activeIncident.eta_minutes} mins`
+                        : ""
+                    }`}
               </span>
             </div>
             {activeIncident.nearest_hospital && (
               <p className="mt-0.5 pl-5 text-xs text-slate-500">
-                {activeIncident.nearest_hospital}
+                Receiving: {activeIncident.nearest_hospital}
               </p>
             )}
           </div>
@@ -972,17 +963,36 @@ export default function BystanderPage() {
                   ? "Tap to interrupt and speak"
                   : "Voice status orb"
               }
-              className={`flex h-28 w-28 items-center justify-center rounded-full transition-all duration-300 ${
+              className={`flex h-32 w-32 items-center justify-center rounded-full transition-all duration-300 ${
                 callState === "SPEAKING"
-                  ? "scale-105 cursor-pointer bg-white text-[#041A3B] shadow-[0_0_50px_rgba(255,255,255,0.35)]"
+                  ? "scale-105 cursor-pointer bg-white text-[#041A3B] shadow-[0_0_55px_rgba(255,255,255,0.4)]"
                   : callState === "LISTENING"
-                  ? "bg-white text-[#041A3B] shadow-[0_0_35px_rgba(255,255,255,0.22)]"
+                  ? "bg-white text-[#041A3B] shadow-[0_0_40px_rgba(255,255,255,0.28)]"
                   : callState === "THINKING"
-                  ? "animate-pulse bg-white/90 text-[#041A3B]"
-                  : "bg-white text-[#041A3B] shadow-[0_0_30px_rgba(255,255,255,0.12)]"
+                  ? "animate-pulse bg-white/95 text-[#041A3B] shadow-[0_0_35px_rgba(225,29,72,0.28)]"
+                  : "bg-white text-[#041A3B] shadow-[0_0_32px_rgba(255,255,255,0.16)]"
               }`}
             >
-              <HeartPulse className="h-12 w-12" />
+              {/* Navy acoustic bars + Crimson ECG pulse spike */}
+              <svg
+                viewBox="0 0 80 48"
+                className="h-14 w-20"
+                fill="none"
+                aria-hidden="true"
+              >
+                <rect x="8" y="18" width="4" height="12" rx="2" fill="#041A3B" opacity="0.55" />
+                <rect x="16" y="12" width="4" height="24" rx="2" fill="#041A3B" opacity="0.85" />
+                <rect x="24" y="15" width="4" height="18" rx="2" fill="#041A3B" />
+                <path
+                  d="M31 24h5l3.5-14 4.5 28 4-19 3 5h5"
+                  stroke="#E11D48"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <rect x="60" y="14" width="4" height="20" rx="2" fill="#041A3B" />
+                <rect x="68" y="19" width="4" height="10" rx="2" fill="#041A3B" opacity="0.55" />
+              </svg>
             </button>
           </div>
 
