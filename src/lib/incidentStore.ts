@@ -61,6 +61,9 @@ export async function patchIncident(
   id: string,
   patch: Partial<Incident>
 ): Promise<{ incident: Incident | null; storage: "supabase" | "memory_fallback" }> {
+  // Always keep memory fallback in sync so optional fields (driver_status, etc.) survive even if Supabase lacks columns
+  const memUpdated = updateFallbackIncident(id, patch);
+
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
@@ -72,14 +75,35 @@ export async function patchIncident(
         .single();
 
       if (!error && data) {
-        return { incident: data as Incident, storage: "supabase" };
+        return { incident: { ...(data as Incident), ...patch }, storage: "supabase" };
+      }
+
+      if (error) {
+        const {
+          driver_status: _ds,
+          driver_brief_text: _db,
+          dispatched_at: _da,
+          location_name: _ln,
+          ...corePatch
+        } = patch;
+        const retry = await supabase
+          .from("incidents")
+          .update(corePatch)
+          .eq("id", id)
+          .select()
+          .single();
+        if (!retry.error && retry.data) {
+          return {
+            incident: { ...(retry.data as Incident), ...patch },
+            storage: "supabase",
+          };
+        }
       }
     } catch {
       // fall back to memory
     }
   }
-  const updated = updateFallbackIncident(id, patch);
-  return { incident: updated, storage: "memory_fallback" };
+  return { incident: memUpdated, storage: "memory_fallback" };
 }
 
 export async function getUsedAmbulanceUnitIds(): Promise<Set<string>> {

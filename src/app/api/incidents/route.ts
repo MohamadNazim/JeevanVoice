@@ -7,7 +7,7 @@ import { getFallbackIncidents } from "@/lib/fallbackStore";
 import { matchHospitalForIncident } from "@/lib/hospitalMatcher";
 import { releaseAllUnits, releaseUnitByIncidentId } from "@/lib/ambulanceFleet";
 import { resetHospitalAvailability } from "@/lib/hospitalAvailability";
-import { Incident, IncidentStatus } from "@/types/incident";
+import { DriverStatus, Incident, IncidentStatus } from "@/types/incident";
 
 export async function GET() {
   const { incidents, storage } = await listActiveIncidents();
@@ -27,6 +27,9 @@ export async function PATCH(req: NextRequest) {
       transcript?: string;
       spoken_response?: string;
       rematch_hospital?: boolean;
+      driver_status?: DriverStatus;
+      driver_brief_text?: string | null;
+      dispatched_at?: string | null;
     };
 
     try {
@@ -59,6 +62,24 @@ export async function PATCH(req: NextRequest) {
     }
     if (typeof body.is_manual_pin === "boolean") {
       patch.is_manual_pin = body.is_manual_pin;
+    }
+
+    if (body.driver_status) {
+      patch.driver_status = body.driver_status;
+      if (body.driver_status === "ACCEPTED" || body.driver_status === "ARRIVED_SCENE") {
+        patch.status = "DISPATCHED";
+      } else if (body.driver_status === "TRANSPORTING") {
+        patch.status = "EN_ROUTE";
+      } else if (body.driver_status === "HANDOVER_COMPLETE") {
+        patch.status = "RESOLVED";
+        releaseUnitByIncidentId(body.id);
+      }
+    }
+    if (body.driver_brief_text !== undefined) {
+      patch.driver_brief_text = body.driver_brief_text;
+    }
+    if (body.dispatched_at !== undefined) {
+      patch.dispatched_at = body.dispatched_at;
     }
 
     if (body.status === "RESOLVED") {

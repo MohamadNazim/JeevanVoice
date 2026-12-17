@@ -1,7 +1,7 @@
 import { chromium } from "@playwright/test";
 
 const BASE = "http://localhost:3000";
-const ROUTES = ["/live", "/bystander", "/dispatch"];
+const ROUTES = ["/live", "/bystander", "/dispatch", "/driver"];
 
 async function main() {
   const browser = await chromium.launch();

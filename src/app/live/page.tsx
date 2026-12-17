@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { JeevanVoiceBrand } from "@/components/JeevanVoiceBrand";
 
-type ViewMode = "split" | "bystander" | "dispatch";
+type ViewMode = "split" | "bystander" | "dispatch" | "driver";
 
 export default function LiveOverviewPage() {
   const [viewMode, setViewMode] = useState<ViewMode>("split");
@@ -38,13 +38,14 @@ export default function LiveOverviewPage() {
               { id: "split", label: "Split View" },
               { id: "bystander", label: "Bystander" },
               { id: "dispatch", label: "108 Dispatch" },
+              { id: "driver", label: "Driver MDT" },
             ] as const
           ).map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setViewMode(tab.id)}
-              className={`rounded-full px-4 py-1.5 font-medium transition ${
+              className={`rounded-full px-3.5 py-1.5 font-medium transition ${
                 viewMode === tab.id
                   ? "bg-white text-[#041A3B]"
                   : "text-slate-300 hover:text-white"
@@ -73,6 +74,16 @@ export default function LiveOverviewPage() {
             <iframe
               src="/dispatch"
               title="JeevanVoice 108 Dispatch Console"
+              className="h-full w-full border-0"
+            />
+          </div>
+        )}
+
+        {viewMode === "driver" && (
+          <div className="flex h-full max-h-[820px] flex-1 flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#031024] shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+            <iframe
+              src="/driver"
+              title="JeevanVoice 108 Driver MDT"
               className="h-full w-full border-0"
             />
           </div>

@@ -4,12 +4,11 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   AlertTriangle,
-  Ambulance,
-  Building2,
   ChevronDown,
   ChevronUp,
   Code2,
   MapPin,
+  Mic,
   Radio,
   ShieldAlert,
   Sparkles,
@@ -49,6 +48,26 @@ function provenanceLabel(inc: Incident): { label: string; tone: string } {
   };
 }
 
+function buildDriverBrief(inc: Incident): string {
+  const tier = inc.ambulance_tier ?? (inc.als_required ? "ALS" : "BLS");
+  const loc = inc.location_name || "pinned scene coordinates";
+  const inj =
+    inc.injuries.length > 0 ? inc.injuries.slice(0, 2).join(" and ") : "trauma";
+  const dist = inc.assigned_ambulance?.pickup_distance_km
+    ? ` ${inc.assigned_ambulance.pickup_distance_km} km away.`
+    : "";
+  const prep =
+    tier === "ALS"
+      ? "Prepare neuro-trauma and airway kit."
+      : "Prepare basic trauma dressing and splint kit.";
+  const hosp = inc.nearest_hospital
+    ? ` Receiving hospital: ${inc.nearest_hospital}.`
+    : "";
+  return `Priority ${inc.severity} ${tier} dispatch. ${inc.victim_count} victim${
+    inc.victim_count > 1 ? "s" : ""
+  }, ${inj} at ${loc}.${dist} ${prep}${hosp}`;
+}
+
 const TIMELINE_STAGES = [
   "Triage",
   "Unit Locked",
@@ -64,6 +83,7 @@ export default function DispatchPage() {
   const [auditOpen, setAuditOpen] = useState(false);
   const [witnessOpen, setWitnessOpen] = useState(false);
   const [dispatchingId, setDispatchingId] = useState<string | null>(null);
+  const [briefingId, setBriefingId] = useState<string | null>(null);
   const [divertingId, setDivertingId] = useState<string | null>(null);
   const syncChannelRef = useRef<BroadcastChannel | null>(null);
 
@@ -129,18 +149,28 @@ export default function DispatchPage() {
     };
   }, [loadIncidents]);
 
-  const handleDispatch = async (id: string) => {
-    setDispatchingId(id);
+  const handleTransmitToDriver = async (inc: Incident, customBrief?: string) => {
+    setDispatchingId(inc.id);
+    const brief = customBrief?.trim() || buildDriverBrief(inc);
     try {
       const res = await fetch("/api/incidents", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, status: "DISPATCHED" }),
+        body: JSON.stringify({
+          id: inc.id,
+          status: "DISPATCHED",
+          driver_status:
+            inc.driver_status && inc.driver_status !== "STANDBY"
+              ? inc.driver_status
+              : "STANDBY",
+          driver_brief_text: brief,
+          dispatched_at: inc.dispatched_at ?? new Date().toISOString(),
+        }),
       });
       if (res.ok) {
         const data = (await res.json()) as { incident: Incident };
         setIncidents((prev) =>
-          prev.map((item) => (item.id === id ? data.incident : item))
+          prev.map((item) => (item.id === inc.id ? data.incident : item))
         );
         syncChannelRef.current?.postMessage({
           type: "INCIDENT_UPDATED",
@@ -149,6 +179,59 @@ export default function DispatchPage() {
       }
     } finally {
       setDispatchingId(null);
+      setBriefingId(null);
+    }
+  };
+
+  const handleVoiceBriefDriver = (inc: Incident) => {
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        maxAlternatives: number;
+        start: () => void;
+        onresult: ((e: { results: { 0: { transcript: string } }[] }) => void) | null;
+        onerror: (() => void) | null;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        maxAlternatives: number;
+        start: () => void;
+        onresult: ((e: { results: { 0: { transcript: string } }[] }) => void) | null;
+        onerror: (() => void) | null;
+      };
+    };
+
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      handleTransmitToDriver(inc, buildDriverBrief(inc));
+      return;
+    }
+
+    setBriefingId(inc.id);
+    const rec = new SpeechRec();
+    rec.lang = "en-IN";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      const spoken = e.results?.[0]?.[0]?.transcript?.trim();
+      handleTransmitToDriver(inc, spoken || buildDriverBrief(inc));
+    };
+    rec.onerror = () => {
+      handleTransmitToDriver(inc, buildDriverBrief(inc));
+    };
+    try {
+      rec.start();
+    } catch {
+      handleTransmitToDriver(inc, buildDriverBrief(inc));
+    }
+  };
+
+  const handleDispatch = async (id: string) => {
+    const inc = incidents.find((i) => i.id === id);
+    if (inc) {
+      await handleTransmitToDriver(inc);
     }
   };
 
@@ -210,12 +293,15 @@ export default function DispatchPage() {
       : 0;
 
   const activeStageIndex = selectedIncident
-    ? selectedIncident.status === "DISPATCHED"
-      ? 2
-      : selectedIncident.status === "EN_ROUTE"
-      ? 3
-      : selectedIncident.status === "RESOLVED"
+    ? selectedIncident.driver_status === "HANDOVER_COMPLETE" ||
+      selectedIncident.status === "RESOLVED"
       ? 4
+      : selectedIncident.driver_status === "ARRIVED_SCENE" ||
+        selectedIncident.driver_status === "TRANSPORTING" ||
+        selectedIncident.status === "EN_ROUTE"
+      ? 3
+      : selectedIncident.status === "DISPATCHED"
+      ? 2
       : selectedIncident.assigned_ambulance
       ? 1
       : 0
@@ -441,81 +527,176 @@ export default function DispatchPage() {
                     </div>
                   </div>
 
-                  {/* 2-Column Side-by-Side Glass Cards: Ambulance Dispatch & Target Trauma Hospital */}
+                  {/* 2-Column Side-by-Side Differentiated Cards: Ambulance Dispatch vs Target Trauma Hospital */}
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {/* Card 1: Ambulance Dispatch */}
-                    <div className="rounded-3xl border border-white/10 bg-[#081E42]/90 p-4 backdrop-blur-md">
-                      <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-sky-300">
-                          <Ambulance className="h-3.5 w-3.5" />
-                          Ambulance Dispatch
-                        </span>
-                        <span className="h-2 w-2 animate-ping rounded-full bg-sky-400" />
-                      </div>
-                      {amb ? (
-                        <div className="mt-2 space-y-1">
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="font-mono-telemetry text-sm font-bold text-white">
-                              {amb.unit_id}
+                    {/* A. AMBULANCE DISPATCH CARD (Sky-Blue & Siren Accent) */}
+                    <div className="flex flex-col justify-between rounded-3xl border border-white/10 border-t-2 border-t-sky-400 bg-gradient-to-br from-sky-500/12 via-[#081E42]/95 to-[#06152E] p-4 backdrop-blur-md">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-400/30 bg-sky-500/20 text-sky-300">
+                              <svg
+                                viewBox="0 0 24 24"
+                                className="h-5 w-5"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              >
+                                <path d="M10 17h4V5H2v12h3" />
+                                <path d="M14 9h4l4 4v4h-3" />
+                                <circle cx="7" cy="17" r="2" />
+                                <circle cx="17" cy="17" r="2" />
+                                <path d="M6 9v4M4 11h4" stroke="#E11D48" strokeWidth="2" />
+                                <path d="M7 2v2M4 3l1 1.5M10 3L9 4.5" stroke="#38BDF8" />
+                              </svg>
+                            </div>
+                            <div>
+                              <div className="text-[10px] font-bold uppercase tracking-widest text-sky-300">
+                                AMBULANCE UNIT
+                              </div>
+                              <div className="font-mono-telemetry text-sm font-bold text-white">
+                                {amb ? amb.unit_id : "UNIT PENDING"}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <span className="rounded-full border border-sky-400/30 bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-200">
+                              {tier}
                             </span>
-                            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
-                              {amb.tier}
+                            <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-[9px] font-semibold text-sky-200">
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  isDispatched
+                                    ? "animate-ping bg-[#10B981]"
+                                    : "animate-pulse bg-sky-400"
+                                }`}
+                              />
+                              {isDispatched ? "EN ROUTE" : "STANDBY"}
                             </span>
                           </div>
-                          <p className="text-xs text-slate-300">
-                            From {amb.base_name}
-                          </p>
-                          <p className="font-mono-telemetry text-xs font-semibold text-sky-300">
-                            {amb.pickup_distance_km} km · {amb.pickup_eta_mins} min pickup ETA
-                          </p>
                         </div>
-                      ) : (
-                        <p className="mt-2 text-xs text-slate-400">
-                          Awaiting GPS coordinates to lock nearest unit.
-                        </p>
-                      )}
+
+                        {amb ? (
+                          <div className="mt-3 space-y-1.5">
+                            <p className="text-xs font-medium text-slate-200">
+                              From {amb.base_name} ·{" "}
+                              <span className="font-mono-telemetry text-sky-300">
+                                {amb.pickup_distance_km} km · {amb.pickup_eta_mins} min pickup ETA
+                              </span>
+                            </p>
+                            <p className="rounded-xl border border-white/10 bg-[#031024]/60 px-2.5 py-1.5 text-[11px] text-slate-300">
+                              {tier === "ALS"
+                                ? "Paramedic + EMT-A · Defib / O2 / Neuro-Trauma Kit"
+                                : "EMT-A Crew · O2 / AED / Splint & Dressing Kit"}
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="mt-3 text-xs text-slate-400">
+                            Awaiting GPS coordinates to lock nearest stationed unit.
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Direct Dispatcher-to-Driver Action Row */}
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={dispatchingId === inc.id}
+                          onClick={() => handleTransmitToDriver(inc)}
+                          className="flex-1 rounded-full bg-sky-500 px-3 py-2 text-[11px] font-bold tracking-wide text-[#031024] transition hover:bg-sky-400 disabled:opacity-50"
+                        >
+                          {dispatchingId === inc.id
+                            ? "TRANSMITTING..."
+                            : isDispatched
+                            ? "RE-TRANSMIT TO DRIVER MDT >>>"
+                            : "TRANSMIT TO DRIVER MDT >>>"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={briefingId === inc.id}
+                          onClick={() => handleVoiceBriefDriver(inc)}
+                          className="inline-flex items-center gap-1 rounded-full border border-sky-400/35 bg-sky-500/15 px-3 py-2 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:opacity-50"
+                        >
+                          <Mic className="h-3.5 w-3.5" />
+                          {briefingId === inc.id ? "Listening..." : "Voice Brief Driver"}
+                        </button>
+                      </div>
                     </div>
 
-                    {/* Card 2: Target Trauma Hospital (wrapped cleanly, never clipped) */}
-                    <div className="rounded-3xl border border-white/10 bg-[#081E42]/90 p-4 backdrop-blur-md">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-emerald-300">
-                          <Building2 className="h-3.5 w-3.5" />
-                          Target Trauma Hospital
-                        </span>
-                        <span
-                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-semibold ${prov.tone}`}
-                        >
-                          {prov.label}
-                        </span>
-                      </div>
-                      {inc.nearest_hospital ? (
-                        <div className="mt-2 space-y-1">
-                          <p className="text-sm font-semibold leading-snug text-white break-words">
-                            {inc.nearest_hospital}
-                          </p>
-                          <p className="font-mono-telemetry text-xs text-emerald-300">
-                            {inc.recommended_hospital?.distance_km ?? "?"} km ·{" "}
-                            {inc.eta_minutes ?? "?"} min transfer ETA
-                          </p>
-                          <p className="text-[11px] text-slate-300">
-                            ICU Beds:{" "}
-                            {inc.recommended_hospital?.icu_beds_available ?? 6} ·
-                            24x7 CT Ready
-                          </p>
-                          {inc.stabilization_hospital && (
-                            <p className="text-[11px] text-amber-300">
-                              Stabilization ER:{" "}
-                              {inc.stabilization_hospital.shortName} (
-                              {inc.stabilization_hospital.distance_km} km)
-                            </p>
-                          )}
+                    {/* B. TARGET TRAUMA HOSPITAL CARD (Emerald & Medical Cross Accent) */}
+                    <div className="flex flex-col justify-between rounded-3xl border border-white/10 border-t-2 border-t-emerald-400 bg-gradient-to-br from-emerald-500/12 via-[#081E42]/95 to-[#06152E] p-4 backdrop-blur-md">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/30 bg-emerald-500/20 text-emerald-300">
+                              <svg
+                                viewBox="0 0 24 24"
+                                className="h-5 w-5"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              >
+                                <path d="M3 21h18" />
+                                <path d="M5 21V7l7-4 7 4v14" />
+                                <path d="M12 8v5M9.5 10.5h5" stroke="#10B981" strokeWidth="2.2" />
+                                <path d="M9 21v-4h6v4" />
+                              </svg>
+                            </div>
+                            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">
+                              TARGET TRAUMA FACILITY
+                            </span>
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold ${prov.tone}`}
+                          >
+                            {prov.label}
+                          </span>
                         </div>
-                      ) : (
-                        <p className="mt-2 text-xs text-slate-400">
-                          Awaiting GPS coordinates to match facility.
-                        </p>
-                      )}
+
+                        {inc.nearest_hospital ? (
+                          <div className="mt-3 space-y-2">
+                            <p className="text-[15px] font-bold leading-snug text-white break-words">
+                              {inc.nearest_hospital}
+                            </p>
+                            <p className="font-mono-telemetry text-xs font-semibold text-emerald-300">
+                              {inc.recommended_hospital?.distance_km ?? "?"} km ·{" "}
+                              {inc.eta_minutes ?? "?"} min transfer ETA
+                            </p>
+                            <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10px] font-medium">
+                              <span className="rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 text-emerald-200">
+                                ICU Beds: {inc.recommended_hospital?.icu_beds_available ?? 6}
+                              </span>
+                              <span className="rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 text-emerald-200">
+                                24×7 CT Ready
+                              </span>
+                              <span className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-0.5 text-slate-200">
+                                Trauma Bay Reserved
+                              </span>
+                              {isDispatched && (
+                                <span className="rounded-full border border-emerald-400/30 bg-emerald-500/20 px-2.5 py-0.5 text-emerald-200">
+                                  Pre-Alert Sent
+                                </span>
+                              )}
+                            </div>
+                            {inc.stabilization_hospital && (
+                              <p className="text-[11px] text-amber-300">
+                                Stabilization ER:{" "}
+                                {inc.stabilization_hospital.shortName} (
+                                {inc.stabilization_hospital.distance_km} km)
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="mt-3 text-xs text-slate-400">
+                            Awaiting GPS coordinates to match receiving facility.
+                          </p>
+                        )}
+                      </div>
                     </div>
                   </div>
 

@@ -11,6 +11,12 @@ export type IncidentStatus =
 export type AmbulanceTier = "ALS" | "BLS";
 export type TtsStatus = "ok" | "cached" | "rate_limited" | "failed";
 export type ErStatus = "AVAILABLE" | "LIMITED" | "DIVERT";
+export type DriverStatus =
+  | "STANDBY"
+  | "ACCEPTED"
+  | "ARRIVED_SCENE"
+  | "TRANSPORTING"
+  | "HANDOVER_COMPLETE";
 
 export type CapabilityTag =
   | "trauma_l1"
@@ -199,6 +205,9 @@ export interface Incident {
   witness_reports?: WitnessReport[];
   escalation_notes?: string[];
   status: IncidentStatus;
+  driver_status?: DriverStatus;
+  driver_brief_text?: string | null;
+  dispatched_at?: string | null;
   triage_latency_ms?: number;
 }
 
