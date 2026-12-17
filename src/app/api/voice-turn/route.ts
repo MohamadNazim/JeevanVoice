@@ -222,7 +222,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Run Cross-Caller Deduplication ONLY on NEW_PRIMARY_INCIDENT
+    // Run Cross-Caller Deduplication for any report unless explicitly NEW_DISTINCT_INCIDENT
     if (!isDistinctSecond) {
       const dedup = await checkCrossCallerDeduplication({
         callerSessionId,
@@ -230,6 +230,11 @@ export async function POST(req: NextRequest) {
         language,
         latitude: lat,
         longitude: lng,
+        accuracy:
+          typeof body.accuracy === "number" && !Number.isNaN(body.accuracy)
+            ? body.accuracy
+            : null,
+        locationName: locName,
         clinical,
       });
 
@@ -248,6 +253,15 @@ export async function POST(req: NextRequest) {
           incident: dedup.incident,
           deduplicated: true,
           escalated: dedup.escalated,
+          reporter_count: dedup.incident.reporter_count ?? 2,
+          assigned_unit_id:
+            dedup.incident.assigned_ambulance?.unit_id ??
+            dedup.incident.ambulance_unit_id ??
+            null,
+          eta_mins:
+            dedup.incident.assigned_ambulance?.pickup_eta_mins ??
+            dedup.incident.eta_minutes ??
+            null,
           spoken_response: dedup.spoken_response,
           reply: dedup.spoken_response,
           audioBase64: tts.audioBase64,

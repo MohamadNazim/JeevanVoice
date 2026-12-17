@@ -12,10 +12,7 @@ import {
   determineAmbulanceTier,
   matchHospitalForIncident,
 } from "@/lib/hospitalMatcher";
-import {
-  listActiveIncidents,
-  patchIncident,
-} from "@/lib/incidentStore";
+import { listActiveIncidents, patchIncident } from "@/lib/incidentStore";
 
 const DEDUP_WINDOW_MS = 45 * 60 * 1000;
 
@@ -33,7 +30,12 @@ function severityRank(s: Severity): number {
   return 0;
 }
 
-function signaturesCompatible(a: string | undefined, b: string): boolean {
+function signaturesCompatible(
+  a: string | undefined,
+  b: string,
+  transcriptA: string,
+  transcriptB: string
+): boolean {
   if (!a || !b) return true;
   const na = a.toLowerCase();
   const nb = b.toLowerCase();
@@ -43,7 +45,24 @@ function signaturesCompatible(a: string | undefined, b: string): boolean {
   for (const t of tokensA) {
     if (tokensB.has(t)) return true;
   }
-  return false;
+  // Road-accident / trauma context compatibility fallback
+  const roadRe = /bike|car|lorry|truck|bus|auto|crash|accident|hit|collision|road|fell|bleed|head|unconscious|விபத்து|பைக்|ஆக்சிடென்ட்|हादसा|बाइक|एक्सीडेंट/i;
+  return roadRe.test(transcriptA) && roadRe.test(transcriptB);
+}
+
+function locationsOverlap(a: string | null, b: string | null): boolean {
+  if (!a || !b) return false;
+  const clean = (s: string) =>
+    s
+      .toLowerCase()
+      .split(",")
+      .map((p) => p.trim())
+      .filter((p) => p.length >= 3);
+  const partsA = clean(a);
+  const partsB = clean(b);
+  return partsA.some((pa) =>
+    partsB.some((pb) => pa.includes(pb) || pb.includes(pa))
+  );
 }
 
 async function semanticSameIncidentCheck(
@@ -51,34 +70,41 @@ async function semanticSameIncidentCheck(
   incomingTranscript: string
 ): Promise<boolean> {
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey.includes("your_gemini_api_key")) return false;
-
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const res = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
-      contents: `Are these two 108 emergency reports describing the SAME accident?
+  if (apiKey && !apiKey.includes("your_gemini_api_key")) {
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      const res = await ai.models.generateContent({
+        model: "gemini-3.5-flash-lite",
+        contents: `Are these two 108 emergency reports describing the SAME accident?
 Existing: "${existing.transcript}" (signature: ${existing.accident_signature ?? "unknown"})
 New caller: "${incomingTranscript}"
 Return JSON { "same_incident": boolean }.`,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: { same_incident: { type: Type.BOOLEAN } },
-          required: ["same_incident"],
+        config: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: { same_incident: { type: Type.BOOLEAN } },
+            required: ["same_incident"],
+          },
+          maxOutputTokens: 128,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
         },
-        maxOutputTokens: 128,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-      },
-    });
-    const parsed = JSON.parse(res.text?.trim() || "{}") as {
-      same_incident?: boolean;
-    };
-    return Boolean(parsed.same_incident);
-  } catch {
-    return false;
+      });
+      const parsed = JSON.parse(res.text?.trim() || "{}") as {
+        same_incident?: boolean;
+      };
+      return Boolean(parsed.same_incident);
+    } catch {
+      // fall through to keyword overlap fallback
+    }
   }
+
+  return signaturesCompatible(
+    existing.accident_signature,
+    "road_accident",
+    existing.transcript,
+    incomingTranscript
+  );
 }
 
 function formatDedupReply(params: {
@@ -86,41 +112,31 @@ function formatDedupReply(params: {
   escalated: boolean;
   incident: Incident;
 }): string {
-  const tier = params.incident.ambulance_tier ?? (params.incident.als_required ? "ALS" : "BLS");
-  const eta = params.incident.eta_minutes;
-  const loc = params.incident.location_name || "your area";
+  const eta =
+    params.incident.assigned_ambulance?.pickup_eta_mins ??
+    params.incident.eta_minutes ??
+    6;
+  const loc = params.incident.location_name || "your location";
 
   if (params.language === "ta") {
     if (params.escalated) {
-      return eta
-        ? `இந்த விபத்துக்கு ஏற்கனவே ஆம்புலன்ஸ் கிளம்பியுள்ளது (${eta} நிமிடம்). உங்கள் புதிய அவசரத் தகவல் உடனே மேம்படுத்தப்பட்டு மருத்துவக் குழுவுக்கு அனுப்பப்பட்டது.`
-        : `இந்த விபத்துக்கு ஏற்கனவே ஆம்புலன்ஸ் அனுப்பப்பட்டுள்ளது. உங்கள் புதிய அவசரத் தகவல் உடனே மருத்துவக் குழுவுக்கு அனுப்பப்பட்டது.`;
+      return `இந்த விபத்திற்கு ஆம்புலன்ஸ் ஏற்கனவே வந்து கொண்டிருக்கிறது (${eta} நிமிடங்கள்). நீங்கள் சொன்ன அவசர தகவல் உடனடியாக மருத்துவக் குழுவிற்கு அனுப்பப்பட்டு விட்டது.`;
     }
-    return eta
-      ? `கவலைப்படாதீங்க, ${loc} அருகே இந்த விபத்துக்கு ${tier} ஆம்புலன்ஸ் ஏற்கனவே அனுப்பப்பட்டுள்ளது (ETA ${eta} நிமிடம்). நிலைமை மோசமானால் மட்டுமே மீண்டும் அழைக்கவும்.`
-      : `கவலைப்படாதீங்க, இந்த விபத்துக்கு ${tier} ஆம்புலன்ஸ் ஏற்கனவே அனுப்பப்பட்டுள்ளது.`;
+    return `இந்த விபத்திற்கு ஏற்கனவே 108 ஆம்புலன்ஸ் அனுப்பப்பட்டு விட்டது, சுமார் ${eta} நிமிடங்களில் வந்துவிடும். உங்கள் தகவல் இணைக்கப்பட்டு விட்டது. யாருக்காவது நிலைமை மோசமானால் மட்டும் சொல்லுங்கள்.`;
   }
 
   if (params.language === "hi") {
     if (params.escalated) {
-      return eta
-        ? `इस दुर्घटना के लिए एम्बुलेंस पहले से भेजी जा चुकी है (ETA ${eta} मिनट)। आपकी नई गंभीर जानकारी तुरंत टीम को भेज दी गई है।`
-        : `इस दुर्घटना के लिए एम्बुलेंस पहले से भेजी जा चुकी है। आपकी नई गंभीर जानकारी तुरंत टीम को भेज दी गई है।`;
+      return `इस दुर्घटना के लिए एम्बुलेंस पहले ही रास्ते में है (${eta} मिनट), और आपकी गंभीर जानकारी तुरंत मेडिकल टीम को भेज दी गई है।`;
     }
-    return eta
-      ? `चिंता न करें, ${loc} के पास इस दुर्घटना के लिए ${tier} एम्बुलेंस पहले से भेजी जा चुकी है (ETA ${eta} मिनट)।`
-      : `चिंता न करें, इस दुर्घटना के लिए ${tier} एम्बुलेंस पहले से भेजी जा चुकी है।`;
+    return `इस दुर्घटना के लिए 108 एम्बुलेंस पहले ही भेजी जा चुकी है और लगभग ${eta} मिनट में पहुंच जाएगी। आपकी जानकारी जोड़ दी गई है, किसी की हालत बिगड़ने पर ही दोबारा बताएं।`;
   }
 
   if (params.escalated) {
-    return eta
-      ? `An ambulance is already responding (${eta} mins ETA), and your critical update has been escalated to the team immediately.`
-      : `An ambulance is already responding, and your critical update has been escalated to the team immediately.`;
+    return `An ambulance is already on the way to this accident (ETA ${eta} minutes), and we have immediately escalated your critical update to the responding ALS team.`;
   }
 
-  return eta
-    ? `A ${tier} ambulance is already assigned to this accident near ${loc} with an ETA of ${eta} minutes.`
-    : `A ${tier} ambulance is already assigned to this accident near ${loc}.`;
+  return `An ambulance is already assigned and on the way to this accident near ${loc} — ETA about ${eta} minutes. Your report has been linked, so you don't need to report it again unless someone's condition worsens.`;
 }
 
 export async function checkCrossCallerDeduplication(params: {
@@ -129,6 +145,8 @@ export async function checkCrossCallerDeduplication(params: {
   language: LanguageCode;
   latitude: number | null;
   longitude: number | null;
+  accuracy?: number | null;
+  locationName?: string | null;
   clinical: ClinicalEngineOutput;
 }): Promise<DeduplicationOutcome> {
   if (params.latitude === null || params.longitude === null) {
@@ -156,15 +174,27 @@ export async function checkCrossCallerDeduplication(params: {
         cand.longitude as number
       ) * 1000;
 
-    if (
-      distMeters <= 250 &&
-      signaturesCompatible(cand.accident_signature, params.clinical.accident_signature)
-    ) {
+    const isCoarseGps =
+      (params.accuracy ?? 0) > 150 || (cand.accuracy ?? 0) > 150;
+    const autoMatchRadius = isCoarseGps ? 1000 : 500;
+
+    const compat = signaturesCompatible(
+      cand.accident_signature,
+      params.clinical.accident_signature,
+      cand.transcript,
+      params.transcript
+    );
+
+    if (distMeters <= autoMatchRadius && compat) {
       matched = cand;
       break;
     }
 
-    if (distMeters <= 500) {
+    const nameOverlap =
+      ((params.accuracy ?? 0) > 100 || (cand.accuracy ?? 0) > 100) &&
+      locationsOverlap(params.locationName ?? null, cand.location_name);
+
+    if (distMeters <= 1500 || nameOverlap) {
       const same = await semanticSameIncidentCheck(cand, params.transcript);
       if (same) {
         matched = cand;
@@ -213,9 +243,12 @@ export async function checkCrossCallerDeduplication(params: {
     severityRank(params.clinical.severity) > severityRank(matched.severity) ||
     mergedVictims > matched.victim_count ||
     (existingTier === "BLS" && incomingTier === "ALS") ||
-    params.clinical.clinical_flags.unconscious ||
-    params.clinical.clinical_flags.breathing_issue ||
-    params.clinical.clinical_flags.severe_bleeding;
+    (params.clinical.clinical_flags.unconscious &&
+      !matched.clinical_flags?.unconscious) ||
+    (params.clinical.clinical_flags.breathing_issue &&
+      !matched.clinical_flags?.breathing_issue) ||
+    (params.clinical.clinical_flags.severe_bleeding &&
+      !matched.clinical_flags?.severe_bleeding);
 
   const patch: Partial<Incident> = {
     reporter_count: nextReporterCount,
@@ -223,10 +256,10 @@ export async function checkCrossCallerDeduplication(params: {
   };
 
   if (needsEscalation) {
-    const escalatedSeverity =
+    const escalatedSeverity: Severity =
       severityRank(params.clinical.severity) > severityRank(matched.severity)
         ? params.clinical.severity
-        : matched.severity;
+        : "RED";
     const finalTier =
       existingTier === "ALS" || incomingTier === "ALS" ? "ALS" : "BLS";
     const note = `Escalated by caller #${nextReporterCount}: ${params.transcript.slice(0, 120)}`;

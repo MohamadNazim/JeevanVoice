@@ -117,7 +117,7 @@ export default function BystanderPage() {
   const [statusLine, setStatusLine] = useState<string>("");
   const [ttsNotice, setTtsNotice] = useState<string | null>(null);
 
-  const [callerSessionId] = useState<string>(
+  const [callerSessionId, setCallerSessionId] = useState<string>(
     () => `sess-${Math.random().toString(36).slice(2, 10)}`
   );
   const [sessionIncidents, setSessionIncidents] = useState<Incident[]>([]);
@@ -154,6 +154,7 @@ export default function BystanderPage() {
   // Refs for unbroken state machine
   const callActiveRef = useRef(false);
   const languageRef = useRef<LanguageCode>(language);
+  const callerSessionIdRef = useRef(callerSessionId);
   const activeIncidentIdRef = useRef<string | null>(activeIncidentId);
   const recentTurnsRef = useRef(recentTurns);
   const syncChannelRef = useRef<BroadcastChannel | null>(null);
@@ -165,6 +166,10 @@ export default function BystanderPage() {
   useEffect(() => {
     languageRef.current = language;
   }, [language]);
+
+  useEffect(() => {
+    callerSessionIdRef.current = callerSessionId;
+  }, [callerSessionId]);
 
   useEffect(() => {
     activeIncidentIdRef.current = activeIncidentId;
@@ -495,7 +500,7 @@ export default function BystanderPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            caller_session_id: callerSessionId,
+            caller_session_id: callerSessionIdRef.current,
             active_incident_id: activeIncidentIdRef.current,
             transcript,
             language: activeLang,
@@ -526,8 +531,14 @@ export default function BystanderPage() {
           broadcastSync(data.incident);
           if (data.deduplicated) {
             setDedupBanner({
-              unitId: data.incident.ambulance_unit_id ?? null,
-              eta: data.incident.eta_minutes ?? null,
+              unitId:
+                data.incident.assigned_ambulance?.unit_id ??
+                data.incident.ambulance_unit_id ??
+                null,
+              eta:
+                data.incident.assigned_ambulance?.pickup_eta_mins ??
+                data.incident.eta_minutes ??
+                null,
               escalated: Boolean(data.escalated),
             });
           } else {
@@ -656,10 +667,37 @@ export default function BystanderPage() {
     startListeningRef.current = startListening;
   }, [startListening]);
 
+  const resetForNewCaller = useCallback(() => {
+    if (callActiveRef.current) {
+      endCall();
+    }
+    const fresh = `sess-${Math.random().toString(36).slice(2, 10)}`;
+    setCallerSessionId(fresh);
+    callerSessionIdRef.current = fresh;
+    setSessionIncidents([]);
+    setActiveIncidentId(null);
+    activeIncidentIdRef.current = null;
+    setDedupBanner(null);
+    setRecentTurns([]);
+    setFollowupMessages([]);
+    setStatusLine("");
+  }, [endCall]);
+
   const handleToggleCall = () => {
     if (callState !== "IDLE") {
       endCall();
       return;
+    }
+    // Start each new call with a fresh caller session so Caller B can test dedup cleanly
+    if (activeIncidentIdRef.current) {
+      const fresh = `sess-${Math.random().toString(36).slice(2, 10)}`;
+      setCallerSessionId(fresh);
+      callerSessionIdRef.current = fresh;
+      setSessionIncidents([]);
+      setActiveIncidentId(null);
+      activeIncidentIdRef.current = null;
+      setDedupBanner(null);
+      setRecentTurns([]);
     }
     callActiveRef.current = true;
     startListening();
@@ -824,7 +862,16 @@ export default function BystanderPage() {
         <header className="flex items-center justify-between gap-2">
           <JeevanVoiceBrand iconSize={42} wordmarkSize={19} />
 
-          <div className="flex items-center rounded-full border border-white/10 bg-white/10 p-0.5 text-xs">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={resetForNewCaller}
+              title="Simulate a new caller session"
+              className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[10px] font-semibold text-sky-200 transition hover:bg-white/15"
+            >
+              New Caller
+            </button>
+            <div className="flex items-center rounded-full border border-white/10 bg-white/10 p-0.5 text-xs">
             {(
               [
                 { code: "ta", label: "தமிழ்" },
@@ -845,6 +892,7 @@ export default function BystanderPage() {
                 {item.label}
               </button>
             ))}
+            </div>
           </div>
         </header>
 
@@ -910,7 +958,7 @@ export default function BystanderPage() {
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#10B981]" />
                 <span className="text-xs font-semibold">
-                  Existing Response Linked
+                  Ambulance Already Assigned
                   {dedupBanner.unitId ? ` · Unit ${dedupBanner.unitId}` : ""}
                   {dedupBanner.eta ? ` · ETA ${dedupBanner.eta} mins` : ""}
                 </span>

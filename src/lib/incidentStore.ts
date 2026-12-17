@@ -10,6 +10,7 @@ export async function listActiveIncidents(): Promise<{
   incidents: Incident[];
   storage: "supabase" | "memory_fallback";
 }> {
+  const memList = getFallbackIncidents();
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
@@ -20,13 +21,37 @@ export async function listActiveIncidents(): Promise<{
         .limit(50);
 
       if (!error && data) {
-        return { incidents: data as Incident[], storage: "supabase" };
+        const mergedMap = new Map<string, Incident>();
+        for (const inc of data as Incident[]) {
+          mergedMap.set(inc.id, inc);
+        }
+        // Merge in-memory records (preferring memory if it has richer local fields like assigned_ambulance/reporter_count)
+        for (const mem of memList) {
+          const existing = mergedMap.get(mem.id);
+          if (!existing) {
+            mergedMap.set(mem.id, mem);
+          } else {
+            mergedMap.set(mem.id, {
+              ...existing,
+              ...mem,
+              reporter_count: Math.max(
+                existing.reporter_count ?? 1,
+                mem.reporter_count ?? 1
+              ),
+            });
+          }
+        }
+        const merged = Array.from(mergedMap.values()).sort(
+          (a, b) =>
+            new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+        return { incidents: merged, storage: "supabase" };
       }
     } catch {
       // fall back to memory
     }
   }
-  return { incidents: getFallbackIncidents(), storage: "memory_fallback" };
+  return { incidents: memList, storage: "memory_fallback" };
 }
 
 export async function getIncidentById(id: string): Promise<Incident | null> {
