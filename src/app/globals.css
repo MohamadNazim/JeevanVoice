@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+:root {
+  --bg-navy: #041a3b;
+  --surface-navy: #07224d;
+  --card-white: #ffffff;
+  --ink-navy: #041a3b;
+  --ink-secondary: #cbd5e1;
+  --accent-crimson: #dc2626;
+  --accent-emerald: #10b981;
+}
+
+body {
+  background-color: #041a3b;
+  color: #ffffff;
+  font-family: "Inter", "Noto Sans Tamil", "Noto Sans Devanagari", system-ui,
+    -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-mono-telemetry {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Leaflet Deep Navy Dark Mode (zero API key OSM tiles) */
+.leaflet-container {
+  background: #041a3b;
+}
+
+.leaflet-tile-pane {
+  filter: brightness(0.6) invert(1) contrast(2.2) hue-rotate(200deg)
+    saturate(0.35) brightness(0.75);
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.32);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.32);
+    opacity: 0;
+  }
+}
+
+.animate-pulse-ring {
+  animation: pulseRing 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
