@@ -1,40 +1,162 @@
 export type LanguageCode = "ta" | "en" | "hi";
 export type Modality = "voice" | "text";
-export type Severity = "RED" | "AMBER" | "GREEN";
-export type IncidentStatus = "NEW" | "DISPATCHED" | "RESOLVED";
+export type Severity = "RED" | "AMBER" | "GREEN" | "NONE";
+export type IncidentStatus =
+  | "REPORTED"
+  | "NEW"
+  | "DISPATCHED"
+  | "EN_ROUTE"
+  | "RESOLVED";
 
-export interface TraumaHospital {
+export type AmbulanceTier = "ALS" | "BLS";
+export type TtsStatus = "ok" | "cached" | "rate_limited" | "failed";
+
+export type CapabilityTag =
+  | "trauma_l1"
+  | "neurosurgery"
+  | "ct_24x7"
+  | "icu"
+  | "blood_bank"
+  | "emergency_ot"
+  | "orthopaedics"
+  | "spine"
+  | "cardiology"
+  | "burns"
+  | "pediatrics_picu"
+  | "general_er";
+
+export type CapabilitySource =
+  | "verified_taei"
+  | "verified_registry"
+  | "unverified_osm";
+
+export interface HospitalRecord {
   id: string;
   name: string;
   shortName: string;
+  district: string;
+  zone: string;
   lat: number;
   lng: number;
-  traumaLevel: string;
-  phone: string;
+  capabilities: CapabilityTag[];
+  capability_source: CapabilitySource;
+  capability_verified: boolean;
+  phone?: string;
+}
+
+export interface MatchedHospital extends HospitalRecord {
+  distance_km: number;
+  eta_minutes: number;
+  coverage_score: number;
+  total_score: number;
+}
+
+export interface HospitalMatchResult {
+  recommended_hospital: MatchedHospital | null;
+  stabilization_hospital: MatchedHospital | null;
+  hospital_match_reason: string;
+  required_capabilities: CapabilityTag[];
+  ambulance_tier: AmbulanceTier;
+  ambulance_unit_id: string | null;
+  dispatch_mode: "simulated_108_unit";
+}
+
+export type TurnIntent =
+  | "GREETING_OR_UNCLEAR"
+  | "NEW_PRIMARY_INCIDENT"
+  | "NEW_DISTINCT_INCIDENT"
+  | "UPDATE_CURRENT_INCIDENT"
+  | "FOLLOWUP_QUESTION"
+  | "STATUS_CHECK";
+
+export interface ClinicalFlags {
+  unconscious: boolean;
+  breathing_issue: boolean;
+  severe_bleeding: boolean;
+  head_injury: boolean;
+  spine_risk: boolean;
+  chest_trauma: boolean;
+  burns: boolean;
+  helmet_present: boolean;
+  pediatric: boolean;
+}
+
+export interface ClinicalEngineOutput {
+  turn_intent: TurnIntent;
+  severity: Severity;
+  victim_count: number;
+  accident_signature: string;
+  injuries: string[];
+  clinical_flags: ClinicalFlags;
+  mentioned_location: string | null;
+  cautions: string[];
+  first_aid_steps: string[];
+  new_advice_keys: string[];
+  spoken_response: string;
+}
+
+export interface WitnessReport {
+  caller_session_id: string;
+  timestamp: string;
+  summary: string;
+  victim_count: number;
 }
 
 export interface Incident {
   id: string;
   created_at: string;
+  caller_session_id?: string;
+  parent_incident_id?: string | null;
+  incident_label?: string;
   transcript: string;
   language: LanguageCode;
   modality: Modality;
   latitude: number | null;
   longitude: number | null;
+  accuracy?: number | null;
+  is_manual_pin?: boolean;
   location_name: string | null;
+  needs_location_confirmation?: boolean;
   severity: Severity;
   victim_count: number;
+  accident_signature?: string;
   injuries: string[];
+  clinical_flags?: ClinicalFlags;
   als_required: boolean;
+  ambulance_tier?: AmbulanceTier;
+  ambulance_unit_id?: string | null;
+  dispatch_mode?: "simulated_108_unit";
+  required_capabilities?: CapabilityTag[];
   cautions: string[];
   first_aid_steps: string[];
+  already_advised?: string[];
   spoken_response: string;
   nearest_hospital: string | null;
   hospital_lat: number | null;
   hospital_lng: number | null;
   eta_minutes: number | null;
+  recommended_hospital?: MatchedHospital | null;
+  stabilization_hospital?: MatchedHospital | null;
+  hospital_match_reason?: string;
+  reporter_count?: number;
+  witness_reports?: WitnessReport[];
+  escalation_notes?: string[];
   status: IncidentStatus;
   triage_latency_ms?: number;
+}
+
+export interface VoiceTurnRequest {
+  caller_session_id?: string;
+  active_incident_id?: string | null;
+  transcript: string;
+  language: LanguageCode;
+  modality: Modality;
+  latitude?: number | null;
+  longitude?: number | null;
+  accuracy?: number | null;
+  is_manual_pin?: boolean;
+  location_name?: string | null;
+  recent_turns?: { role: "caller" | "assistant"; text: string }[];
 }
 
 export interface TriageRequest {
@@ -44,16 +166,7 @@ export interface TriageRequest {
   latitude?: number | null;
   longitude?: number | null;
   location_name?: string | null;
-}
-
-export interface GeminiTriageResult {
-  severity: Severity;
-  victim_count: number;
-  injuries: string[];
-  als_required: boolean;
-  cautions: string[];
-  first_aid_steps: string[];
-  spoken_response: string;
+  caller_session_id?: string;
 }
 
 export interface FollowupRequest {
@@ -62,4 +175,8 @@ export interface FollowupRequest {
   language: LanguageCode;
   modality: Modality;
   context?: string;
+  caller_session_id?: string;
 }
+
+// Keep TraumaHospital alias for existing frontend imports
+export type TraumaHospital = HospitalRecord;

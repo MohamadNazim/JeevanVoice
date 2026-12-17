@@ -15,10 +15,10 @@ import {
   ShieldAlert,
   X,
 } from "lucide-react";
-import { Incident, LanguageCode, Modality } from "@/types/incident";
-import { haversineKm } from "@/lib/hospitals";
+import { Incident, LanguageCode, Modality, TtsStatus } from "@/types/incident";
 import { getSupabaseClient } from "@/lib/supabase";
 import { buildSmsFromIncident, buildSmsPayload } from "@/lib/smsTelemetry";
+import { useAccurateLocation } from "@/hooks/useAccurateLocation";
 
 const PinPickerMap = dynamic(() => import("@/components/PinPickerMap"), {
   ssr: false,
@@ -31,10 +31,16 @@ const PinPickerMap = dynamic(() => import("@/components/PinPickerMap"), {
 
 type CallState = "IDLE" | "LISTENING" | "THINKING" | "SPEAKING";
 
-interface GpsFix {
-  lat: number;
-  lng: number;
-  accuracy: number;
+interface VoiceTurnApiResponse {
+  turn_intent?: string;
+  incident?: Incident | null;
+  deduplicated?: boolean;
+  escalated?: boolean;
+  spoken_response?: string;
+  reply?: string;
+  audioBase64?: string | null;
+  ttsOk?: boolean;
+  tts_status?: TtsStatus;
 }
 
 interface SpeechRecognitionResultItem {
@@ -108,11 +114,20 @@ export default function BystanderPage() {
   const [statusLine, setStatusLine] = useState<string>("");
   const [ttsNotice, setTtsNotice] = useState<string | null>(null);
 
-  // Real GPS state — starts null, never hardcoded
-  const [gpsFix, setGpsFix] = useState<GpsFix | null>(null);
-  const [gpsUnavailable, setGpsUnavailable] = useState(false);
-  const [isManualPin, setIsManualPin] = useState(false);
-  const [locationName, setLocationName] = useState<string | null>(null);
+  const [callerSessionId] = useState<string>(
+    () => `sess-${Math.random().toString(36).slice(2, 10)}`
+  );
+  const [sessionIncidents, setSessionIncidents] = useState<Incident[]>([]);
+  const [activeIncidentId, setActiveIncidentId] = useState<string | null>(null);
+  const [dedupBanner, setDedupBanner] = useState<{
+    unitId: string | null;
+    eta: number | null;
+    escalated: boolean;
+  } | null>(null);
+
+  const [recentTurns, setRecentTurns] = useState<
+    { role: "caller" | "assistant"; text: string }[]
+  >([]);
 
   // Adjust Pin Modal state
   const [pinModalOpen, setPinModalOpen] = useState(false);
@@ -124,7 +139,6 @@ export default function BystanderPage() {
     { lat: number; lng: number; label: string }[]
   >([]);
 
-  const [incident, setIncident] = useState<Incident | null>(null);
   const [textInput, setTextInput] = useState("");
   const [textProcessing, setTextProcessing] = useState(false);
   const [followupMessages, setFollowupMessages] = useState<
@@ -134,15 +148,11 @@ export default function BystanderPage() {
   const [smsOpen, setSmsOpen] = useState(false);
   const [copiedSms, setCopiedSms] = useState(false);
 
-  // Refs for hands-free voice loop & GPS throttling
+  // Refs for unbroken state machine
   const callActiveRef = useRef(false);
   const languageRef = useRef<LanguageCode>(language);
-  const incidentRef = useRef<Incident | null>(incident);
-  const gpsFixRef = useRef<GpsFix | null>(gpsFix);
-  const isManualPinRef = useRef(isManualPin);
-  const locationNameRef = useRef<string | null>(locationName);
-  const lastGeocodeAtRef = useRef<number>(0);
-  const lastGeocodeFixRef = useRef<GpsFix | null>(null);
+  const activeIncidentIdRef = useRef<string | null>(activeIncidentId);
+  const recentTurnsRef = useRef(recentTurns);
   const syncChannelRef = useRef<BroadcastChannel | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -154,20 +164,12 @@ export default function BystanderPage() {
   }, [language]);
 
   useEffect(() => {
-    incidentRef.current = incident;
-  }, [incident]);
+    activeIncidentIdRef.current = activeIncidentId;
+  }, [activeIncidentId]);
 
   useEffect(() => {
-    gpsFixRef.current = gpsFix;
-  }, [gpsFix]);
-
-  useEffect(() => {
-    isManualPinRef.current = isManualPin;
-  }, [isManualPin]);
-
-  useEffect(() => {
-    locationNameRef.current = locationName;
-  }, [locationName]);
+    recentTurnsRef.current = recentTurns;
+  }, [recentTurns]);
 
   const broadcastSync = useCallback((updatedIncident?: Incident) => {
     if (typeof window === "undefined" || !("BroadcastChannel" in window)) return;
@@ -180,6 +182,84 @@ export default function BystanderPage() {
     });
   }, []);
 
+  const upsertSessionIncident = useCallback((inc: Incident) => {
+    setSessionIncidents((prev) => {
+      const idx = prev.findIndex((i) => i.id === inc.id);
+      if (idx === -1) return [...prev, inc];
+      const next = [...prev];
+      next[idx] = inc;
+      return next;
+    });
+    setActiveIncidentId(inc.id);
+  }, []);
+
+  const handleLocationSync = useCallback(
+    async (loc: {
+      lat: number;
+      lng: number;
+      accuracy: number;
+      isManualPin: boolean;
+      locationName: string | null;
+    }) => {
+      const currentId = activeIncidentIdRef.current;
+      if (!currentId) return;
+      try {
+        const res = await fetch("/api/incidents", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: currentId,
+            latitude: loc.lat,
+            longitude: loc.lng,
+            accuracy: loc.accuracy,
+            is_manual_pin: loc.isManualPin,
+            location_name: loc.locationName,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { incident?: Incident };
+          if (data.incident) {
+            upsertSessionIncident(data.incident);
+            broadcastSync(data.incident);
+          }
+        }
+      } catch {
+        // ignore live patch error
+      }
+    },
+    [broadcastSync, upsertSessionIncident]
+  );
+
+  const {
+    gpsFix,
+    locationName,
+    gpsUnavailable,
+    isManualPin,
+    setManualPin,
+  } = useAccurateLocation(handleLocationSync);
+
+  const gpsFixRef = useRef(gpsFix);
+  const locationNameRef = useRef(locationName);
+  const isManualPinRef = useRef(isManualPin);
+
+  useEffect(() => {
+    gpsFixRef.current = gpsFix;
+  }, [gpsFix]);
+
+  useEffect(() => {
+    locationNameRef.current = locationName;
+  }, [locationName]);
+
+  useEffect(() => {
+    isManualPinRef.current = isManualPin;
+  }, [isManualPin]);
+
+  const activeIncident =
+    sessionIncidents.find((i) => i.id === activeIncidentId) ??
+    sessionIncidents[sessionIncidents.length - 1] ??
+    null;
+
+  // BroadcastChannel listener for instant dispatch updates
   useEffect(() => {
     if (typeof window === "undefined" || !("BroadcastChannel" in window)) return;
     const ch = new BroadcastChannel("jeevanvoice-sync");
@@ -187,12 +267,12 @@ export default function BystanderPage() {
     ch.onmessage = (
       event: MessageEvent<{ type?: string; incident?: Incident }>
     ) => {
-      if (
-        event.data?.type === "INCIDENT_UPDATED" &&
-        event.data.incident &&
-        incidentRef.current?.id === event.data.incident.id
-      ) {
-        setIncident(event.data.incident);
+      const updated = event.data?.incident;
+      if (event.data?.type === "INCIDENT_UPDATED" && updated) {
+        setSessionIncidents((prev) => {
+          if (!prev.some((i) => i.id === updated.id)) return prev;
+          return prev.map((i) => (i.id === updated.id ? updated : i));
+        });
       }
     };
     return () => {
@@ -201,126 +281,24 @@ export default function BystanderPage() {
     };
   }, []);
 
-  const syncLocationToBackend = useCallback(
-    async (lat: number, lng: number, forceGeocode = false) => {
-      const now = Date.now();
-      const prevGeo = lastGeocodeFixRef.current;
-      const movedMeters = prevGeo
-        ? haversineKm(prevGeo.lat, prevGeo.lng, lat, lng) * 1000
-        : Infinity;
-
-      let resolvedName = locationNameRef.current;
-
-      if (
-        forceGeocode ||
-        !prevGeo ||
-        (movedMeters >= 20 && now - lastGeocodeAtRef.current >= 5000)
-      ) {
-        lastGeocodeAtRef.current = now;
-        lastGeocodeFixRef.current = { lat, lng, accuracy: 0 };
-        try {
-          const res = await fetch(`/api/geocode?lat=${lat}&lon=${lng}`);
-          if (res.ok) {
-            const data = (await res.json()) as { location_name?: string | null };
-            if (data.location_name) {
-              resolvedName = data.location_name;
-              setLocationName(data.location_name);
-            }
-          }
-        } catch {
-          // keep null or existing name
-        }
-      }
-
-      if (incidentRef.current?.id) {
-        try {
-          const res = await fetch("/api/incidents", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              id: incidentRef.current.id,
-              latitude: lat,
-              longitude: lng,
-              location_name: resolvedName,
-            }),
-          });
-          if (res.ok) {
-            const data = (await res.json()) as { incident?: Incident };
-            if (data.incident) {
-              setIncident(data.incident);
-              broadcastSync(data.incident);
-            }
-          }
-        } catch {
-          // ignore live patch error
-        }
-      }
-    },
-    [broadcastSync]
-  );
-
-  // Real GPS watchPosition (no fake fallback)
+  // Supabase Realtime + polling fallback for active incident
   useEffect(() => {
-    if (typeof window === "undefined" || !("geolocation" in navigator)) {
-      setGpsUnavailable(true);
-      return;
-    }
-
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        if (isManualPinRef.current) return;
-        const { latitude, longitude, accuracy } = pos.coords;
-        const prev = gpsFixRef.current;
-
-        // Reject coarse jumps once a better fix exists
-        if (prev && accuracy > 500 && prev.accuracy < accuracy) {
-          return;
-        }
-
-        const movedMeters = prev
-          ? haversineKm(prev.lat, prev.lng, latitude, longitude) * 1000
-          : Infinity;
-        const accuracyImproved =
-          prev && accuracy <= prev.accuracy * 0.7;
-
-        if (!prev || movedMeters >= 20 || accuracyImproved) {
-          const nextFix: GpsFix = { lat: latitude, lng: longitude, accuracy };
-          setGpsFix(nextFix);
-          setGpsUnavailable(false);
-          syncLocationToBackend(latitude, longitude);
-        }
-      },
-      () => {
-        if (!gpsFixRef.current && !isManualPinRef.current) {
-          setGpsUnavailable(true);
-        }
-      },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
-    );
-
-    return () => {
-      navigator.geolocation.clearWatch(watchId);
-    };
-  }, [syncLocationToBackend]);
-
-  // Subscribe to Supabase Realtime for dispatch updates
-  useEffect(() => {
-    if (!incident?.id) return;
+    if (!activeIncident?.id) return;
     const supabase = getSupabaseClient();
 
     if (supabase) {
       const channel = supabase
-        .channel(`bystander-incident-${incident.id}`)
+        .channel(`bystander-incident-${activeIncident.id}`)
         .on(
           "postgres_changes",
           {
             event: "UPDATE",
             schema: "public",
             table: "incidents",
-            filter: `id=eq.${incident.id}`,
+            filter: `id=eq.${activeIncident.id}`,
           },
           (payload) => {
-            setIncident(payload.new as Incident);
+            upsertSessionIncident(payload.new as Incident);
           }
         )
         .subscribe();
@@ -332,30 +310,22 @@ export default function BystanderPage() {
 
     const timer = setInterval(async () => {
       try {
-        const res = await fetch("/api/incidents");
+        const res = await fetch("/api/incidents", { cache: "no-store" });
         if (!res.ok) return;
         const data = (await res.json()) as { incidents: Incident[] };
-        const match = data.incidents.find((i) => i.id === incident.id);
-        if (match && match.status !== incident.status) {
-          setIncident(match);
+        const match = data.incidents.find((i) => i.id === activeIncident.id);
+        if (match && match.status !== activeIncident.status) {
+          upsertSessionIncident(match);
         }
       } catch {
-        // ignore polling error
+        // ignore
       }
     }, 3000);
 
     return () => clearInterval(timer);
-  }, [incident?.id, incident?.status]);
+  }, [activeIncident?.id, activeIncident?.status, upsertSessionIncident]);
 
-  const stopAllAudioAndMic = useCallback(() => {
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.abort();
-      } catch {
-        // ignore
-      }
-      recognitionRef.current = null;
-    }
+  const stopAudioOnly = useCallback(() => {
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current = null;
@@ -368,6 +338,18 @@ export default function BystanderPage() {
       window.speechSynthesis.cancel();
     }
   }, []);
+
+  const stopAllAudioAndMic = useCallback(() => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.abort();
+      } catch {
+        // ignore
+      }
+      recognitionRef.current = null;
+    }
+    stopAudioOnly();
+  }, [stopAudioOnly]);
 
   const endCall = useCallback(() => {
     callActiveRef.current = false;
@@ -413,46 +395,67 @@ export default function BystanderPage() {
         ctx.close().catch(() => {});
       };
     } catch {
-      // ignore Web Audio errors
+      // ignore
     }
   }, []);
 
   const speakResponse = useCallback(
-    async (text: string, lang: LanguageCode, audioBase64?: string | null) => {
+    async (
+      text: string,
+      lang: LanguageCode,
+      audioBase64?: string | null,
+      ttsStatus?: TtsStatus
+    ) => {
       if (!callActiveRef.current) return;
       setCallState("SPEAKING");
       setStatusLine(text);
       setTtsNotice(null);
 
-      const resumeListeningIfActive = () => {
-        if (callActiveRef.current) {
-          startListeningRef.current();
-        } else {
-          setCallState("IDLE");
-        }
+      // 300ms echo-guard delay before reopening microphone
+      const resumeWithEchoGuard = () => {
+        setTimeout(() => {
+          if (callActiveRef.current) {
+            startListeningRef.current();
+          } else {
+            setCallState("IDLE");
+          }
+        }, 300);
       };
 
-      try {
-        let blob: Blob;
-        if (audioBase64) {
-          const binary = atob(audioBase64);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) {
-            bytes[i] = binary.charCodeAt(i);
-          }
-          blob = new Blob([bytes], { type: "audio/wav" });
-        } else {
-          const res = await fetch("/api/tts", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text, language: lang }),
-          });
-          if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
-          blob = await res.blob();
+      if (!audioBase64) {
+        if (
+          lang === "en" &&
+          ttsStatus !== "rate_limited" &&
+          typeof window !== "undefined" &&
+          "speechSynthesis" in window &&
+          callActiveRef.current
+        ) {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(text);
+          utterance.lang = SPEECH_LANG[lang];
+          utterance.rate = 0.96;
+          utterance.onend = resumeWithEchoGuard;
+          utterance.onerror = resumeWithEchoGuard;
+          window.speechSynthesis.speak(utterance);
+          return;
         }
 
-        if (!callActiveRef.current) return;
+        setTtsNotice("Voice quota busy — displaying reply");
+        setTimeout(() => {
+          if (callActiveRef.current) {
+            startListeningRef.current();
+          }
+        }, 1500);
+        return;
+      }
 
+      try {
+        const binary = atob(audioBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        const blob = new Blob([bytes], { type: "audio/wav" });
         const url = URL.createObjectURL(blob);
         audioUrlRef.current = url;
         const audio = new Audio(url);
@@ -462,37 +465,24 @@ export default function BystanderPage() {
           URL.revokeObjectURL(url);
           audioUrlRef.current = null;
           audioRef.current = null;
-          resumeListeningIfActive();
+          resumeWithEchoGuard();
         };
 
         audio.onerror = () => {
           URL.revokeObjectURL(url);
           audioUrlRef.current = null;
           audioRef.current = null;
-          resumeListeningIfActive();
+          resumeWithEchoGuard();
         };
 
         await audio.play();
-      } catch (ttsErr) {
-        console.error("[Bystander] Voice playback failed:", ttsErr);
-        // NEVER fall back to English browser speechSynthesis when language is Tamil or Hindi
-        if (
-          lang === "en" &&
-          typeof window !== "undefined" &&
-          "speechSynthesis" in window &&
-          callActiveRef.current
-        ) {
-          window.speechSynthesis.cancel();
-          const utterance = new SpeechSynthesisUtterance(text);
-          utterance.lang = SPEECH_LANG[lang];
-          utterance.rate = 0.96;
-          utterance.onend = resumeListeningIfActive;
-          utterance.onerror = resumeListeningIfActive;
-          window.speechSynthesis.speak(utterance);
-        } else {
-          setTtsNotice("Voice audio unavailable — read guidance above");
-          setTimeout(resumeListeningIfActive, 1800);
-        }
+      } catch {
+        setTtsNotice("Voice playback blocked — displaying reply");
+        setTimeout(() => {
+          if (callActiveRef.current) {
+            startListeningRef.current();
+          }
+        }, 1500);
       }
     },
     []
@@ -502,71 +492,77 @@ export default function BystanderPage() {
     async (transcript: string) => {
       if (!callActiveRef.current) return;
       const activeLang = languageRef.current;
-      const currentIncident = incidentRef.current;
       playAckTone();
       setCallState("THINKING");
       setStatusLine(UI_COPY[activeLang].thinkingStatus);
 
       try {
-        if (!currentIncident) {
-          const res = await fetch("/api/triage", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              transcript,
-              language: activeLang,
-              modality: "voice",
-              latitude: gpsFixRef.current?.lat ?? null,
-              longitude: gpsFixRef.current?.lng ?? null,
-              location_name: locationNameRef.current,
-            }),
-          });
-          const data = (await res.json()) as {
-            incident?: Incident;
-            audioBase64?: string | null;
-          };
-          if (data.incident && callActiveRef.current) {
-            setIncident(data.incident);
-            incidentRef.current = data.incident;
-            broadcastSync(data.incident);
-            await speakResponse(
-              data.incident.spoken_response,
-              activeLang,
-              data.audioBase64
-            );
-            return;
-          }
-        } else {
-          const res = await fetch("/api/followup", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              incidentId: currentIncident.id,
-              question: transcript,
-              language: activeLang,
-              modality: "voice",
-              context: currentIncident.transcript,
-            }),
-          });
-          const data = (await res.json()) as {
-            reply?: string;
-            audioBase64?: string | null;
-          };
-          if (data.reply && callActiveRef.current) {
-            broadcastSync({ ...currentIncident, spoken_response: data.reply });
-            await speakResponse(data.reply, activeLang, data.audioBase64);
-            return;
+        const res = await fetch("/api/voice-turn", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            caller_session_id: callerSessionId,
+            active_incident_id: activeIncidentIdRef.current,
+            transcript,
+            language: activeLang,
+            modality: "voice",
+            latitude: gpsFixRef.current?.lat ?? null,
+            longitude: gpsFixRef.current?.lng ?? null,
+            accuracy: gpsFixRef.current?.accuracy ?? null,
+            is_manual_pin: isManualPinRef.current,
+            location_name: locationNameRef.current,
+            recent_turns: recentTurnsRef.current.slice(-6),
+          }),
+        });
+
+        const data = (await res.json()) as VoiceTurnApiResponse;
+        if (!callActiveRef.current) return;
+
+        const replyText =
+          data.spoken_response || data.reply || "108 emergency care is active.";
+
+        setRecentTurns((prev) => [
+          ...prev.slice(-6),
+          { role: "caller", text: transcript },
+          { role: "assistant", text: replyText },
+        ]);
+
+        if (data.incident) {
+          upsertSessionIncident(data.incident);
+          broadcastSync(data.incident);
+          if (data.deduplicated) {
+            setDedupBanner({
+              unitId: data.incident.ambulance_unit_id ?? null,
+              eta: data.incident.eta_minutes ?? null,
+              escalated: Boolean(data.escalated),
+            });
+          } else {
+            setDedupBanner(null);
           }
         }
+
+        await speakResponse(
+          replyText,
+          activeLang,
+          data.audioBase64,
+          data.tts_status
+        );
+        return;
       } catch (err) {
-        console.error("Voice turn error:", err);
+        console.error("[Bystander] Voice turn error:", err);
       }
 
       if (callActiveRef.current) {
         startListeningRef.current();
       }
     },
-    [broadcastSync, playAckTone, speakResponse]
+    [
+      broadcastSync,
+      callerSessionId,
+      playAckTone,
+      speakResponse,
+      upsertSessionIncident,
+    ]
   );
 
   const startListening = useCallback(() => {
@@ -657,7 +653,7 @@ export default function BystanderPage() {
     try {
       recognition.start();
     } catch {
-      // ignore if already started
+      // ignore
     }
   }, [processVoiceTurn]);
 
@@ -674,6 +670,14 @@ export default function BystanderPage() {
     startListening();
   };
 
+  // Instant Barge-In when tapping the pulsing white orb while SPEAKING
+  const handleOrbTap = () => {
+    if (callState === "SPEAKING" && callActiveRef.current) {
+      stopAudioOnly();
+      startListening();
+    }
+  };
+
   const handleTextSubmit = async (
     e?: React.FormEvent,
     overrideText?: string
@@ -683,45 +687,55 @@ export default function BystanderPage() {
     if (!query) return;
     if (!overrideText) setTextInput("");
 
+    if (activeIncident) {
+      setFollowupMessages((prev) => [...prev, { role: "user", text: query }]);
+    }
+
     setTextProcessing(true);
     try {
-      if (!incident) {
-        const res = await fetch("/api/triage", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            transcript: query,
-            language,
-            modality: "text",
-            latitude: gpsFix?.lat ?? null,
-            longitude: gpsFix?.lng ?? null,
-            location_name: locationName,
-          }),
-        });
-        const data = (await res.json()) as { incident?: Incident };
-        if (data.incident) {
-          setIncident(data.incident);
-          broadcastSync(data.incident);
-        }
-      } else {
-        setFollowupMessages((prev) => [...prev, { role: "user", text: query }]);
-        const res = await fetch("/api/followup", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            incidentId: incident.id,
-            question: query,
-            language,
-            modality: "text",
-            context: incident.transcript,
-          }),
-        });
-        const data = (await res.json()) as { reply?: string };
-        if (data.reply) {
+      const res = await fetch("/api/voice-turn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          caller_session_id: callerSessionId,
+          active_incident_id: activeIncident?.id ?? null,
+          transcript: query,
+          language,
+          modality: "text",
+          latitude: gpsFix?.lat ?? null,
+          longitude: gpsFix?.lng ?? null,
+          accuracy: gpsFix?.accuracy ?? null,
+          is_manual_pin: isManualPin,
+          location_name: locationName,
+          recent_turns: recentTurns.slice(-6),
+        }),
+      });
+      const data = (await res.json()) as VoiceTurnApiResponse;
+      const replyText = data.spoken_response || data.reply;
+
+      if (replyText) {
+        setRecentTurns((prev) => [
+          ...prev.slice(-6),
+          { role: "caller", text: query },
+          { role: "assistant", text: replyText },
+        ]);
+        if (activeIncident) {
           setFollowupMessages((prev) => [
             ...prev,
-            { role: "assistant", text: data.reply! },
+            { role: "assistant", text: replyText },
           ]);
+        }
+      }
+
+      if (data.incident) {
+        upsertSessionIncident(data.incident);
+        broadcastSync(data.incident);
+        if (data.deduplicated) {
+          setDedupBanner({
+            unitId: data.incident.ambulance_unit_id ?? null,
+            eta: data.incident.eta_minutes ?? null,
+            escalated: Boolean(data.escalated),
+          });
         }
       }
     } catch (err) {
@@ -754,15 +768,12 @@ export default function BystanderPage() {
       setPinModalOpen(false);
       return;
     }
-    setIsManualPin(true);
-    setGpsUnavailable(false);
-    setGpsFix({ lat: draftPin.lat, lng: draftPin.lng, accuracy: 5 });
     setPinModalOpen(false);
-    await syncLocationToBackend(draftPin.lat, draftPin.lng, true);
+    await setManualPin(draftPin.lat, draftPin.lng);
   };
 
-  const smsPayload = incident
-    ? buildSmsFromIncident(incident)
+  const smsPayload = activeIncident
+    ? buildSmsFromIncident(activeIncident)
     : buildSmsPayload({
         latitude: gpsFix?.lat ?? null,
         longitude: gpsFix?.lng ?? null,
@@ -781,15 +792,21 @@ export default function BystanderPage() {
   const copy = UI_COPY[language];
   const isCallActive = callState !== "IDLE";
 
-  const accuracyBadge = isManualPin
-    ? "Manual Pin"
+  const gpsPill = isManualPin
+    ? { label: "Manual Pin", dot: "bg-[#10B981]" }
     : gpsFix
     ? gpsFix.accuracy <= 100
-      ? `Exact GPS · ±${Math.round(gpsFix.accuracy)}m`
-      : `Approx Wi-Fi · ±${Math.round(gpsFix.accuracy)}m`
+      ? {
+          label: `Exact GPS · ±${Math.round(gpsFix.accuracy)}m`,
+          dot: "bg-[#10B981]",
+        }
+      : {
+          label: `Approx Wi-Fi · ±${Math.round(gpsFix.accuracy)}m`,
+          dot: "bg-amber-400",
+        }
     : gpsUnavailable
-    ? "Location unavailable — tap Adjust Pin"
-    : "Locating GPS...";
+    ? { label: "Location pending — Tap to Pin", dot: "bg-amber-400" }
+    : { label: "Locating GPS...", dot: "bg-white/50 animate-pulse" };
 
   return (
     <div className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#041A3B] px-6 py-6 text-white">
@@ -807,8 +824,8 @@ export default function BystanderPage() {
         </svg>
       </div>
 
-      {/* Top Bar + Modality Toggle + Dispatched Status */}
-      <div className="relative z-10 mx-auto w-full max-w-md space-y-5">
+      {/* Top Bar + Modality Toggle + Multi-Incident Strip + Status Cards */}
+      <div className="relative z-10 mx-auto w-full max-w-md space-y-4">
         <header className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-[#041A3B]">
@@ -879,19 +896,67 @@ export default function BystanderPage() {
           </div>
         </div>
 
+        {/* Multi-Incident Pill Strip when >1 incident active in same call */}
+        {sessionIncidents.length > 1 && (
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {sessionIncidents.map((inc, idx) => {
+              const tier = inc.ambulance_tier ?? (inc.als_required ? "ALS" : "BLS");
+              const isSelected = inc.id === activeIncident?.id;
+              return (
+                <button
+                  key={inc.id}
+                  type="button"
+                  onClick={() => setActiveIncidentId(inc.id)}
+                  className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                    isSelected
+                      ? "bg-white text-[#041A3B]"
+                      : "bg-white/10 text-[#CBD5E1] hover:bg-white/20"
+                  }`}
+                >
+                  #{idx + 1} · {tier}{" "}
+                  {inc.status === "DISPATCHED" ? "En Route" : "Assigned"}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Deduplicated Existing Response Card */}
+        {dedupBanner && (
+          <div className="rounded-3xl bg-white px-5 py-3.5 text-[#041A3B] shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#10B981]" />
+                <span className="text-xs font-semibold">
+                  Existing Response Linked
+                  {dedupBanner.unitId ? ` · Unit ${dedupBanner.unitId}` : ""}
+                  {dedupBanner.eta ? ` · ETA ${dedupBanner.eta} mins` : ""}
+                </span>
+              </div>
+              {dedupBanner.escalated && (
+                <span className="rounded-full bg-[#DC2626] px-2 py-0.5 text-[10px] font-bold text-white">
+                  Escalated
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Floating Pure White Dispatch Status Card */}
-        {incident?.status === "DISPATCHED" && (
+        {activeIncident?.status === "DISPATCHED" && (
           <div className="rounded-3xl bg-white px-5 py-3.5 text-[#041A3B] shadow-2xl">
             <div className="flex items-center gap-2.5">
               <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#10B981]" />
               <span className="text-sm font-semibold">
-                ALS Ambulance En Route
-                {incident.eta_minutes ? ` · ETA ${incident.eta_minutes} mins` : ""}
+                {activeIncident.ambulance_tier ?? "ALS"} Ambulance En Route
+                {activeIncident.eta_minutes
+                  ? ` · ETA ${activeIncident.eta_minutes} mins`
+                  : ""}
               </span>
             </div>
-            {incident.nearest_hospital && (
+            {activeIncident.nearest_hospital && (
               <p className="mt-0.5 pl-5 text-xs text-slate-500">
-                {incident.nearest_hospital}
+                {activeIncident.nearest_hospital}
               </p>
             )}
           </div>
@@ -900,15 +965,22 @@ export default function BystanderPage() {
 
       {/* Centerpiece */}
       {modality === "voice" ? (
-        <main className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center py-10 text-center">
+        <main className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center py-8 text-center">
           <div className="relative flex items-center justify-center">
             {isCallActive && (
-              <span className="animate-pulse-ring absolute h-40 w-40 rounded-full border border-white/40" />
+              <span className="animate-pulse-ring pointer-events-none absolute h-40 w-40 rounded-full border border-white/40" />
             )}
-            <div
+            <button
+              type="button"
+              onClick={handleOrbTap}
+              aria-label={
+                callState === "SPEAKING"
+                  ? "Tap to interrupt and speak"
+                  : "Voice status orb"
+              }
               className={`flex h-28 w-28 items-center justify-center rounded-full transition-all duration-300 ${
                 callState === "SPEAKING"
-                  ? "scale-105 bg-white text-[#041A3B] shadow-[0_0_50px_rgba(255,255,255,0.35)]"
+                  ? "scale-105 cursor-pointer bg-white text-[#041A3B] shadow-[0_0_50px_rgba(255,255,255,0.35)]"
                   : callState === "LISTENING"
                   ? "bg-white text-[#041A3B] shadow-[0_0_35px_rgba(255,255,255,0.22)]"
                   : callState === "THINKING"
@@ -917,7 +989,7 @@ export default function BystanderPage() {
               }`}
             >
               <HeartPulse className="h-12 w-12" />
-            </div>
+            </button>
           </div>
 
           <p className="mt-10 max-w-xs text-base font-medium leading-relaxed text-white">
@@ -932,20 +1004,20 @@ export default function BystanderPage() {
         </main>
       ) : (
         <main className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col justify-start gap-4 py-6">
-          {!incident ? (
+          {!activeIncident && followupMessages.length === 0 ? (
             <div className="my-auto text-center">
               <p className="text-sm text-[#CBD5E1]">{copy.idleStatus}</p>
             </div>
           ) : (
             <div className="space-y-3 overflow-y-auto">
-              {incident.cautions.length > 0 && (
+              {activeIncident && activeIncident.cautions.length > 0 && (
                 <div className="rounded-3xl bg-white p-5 text-[#041A3B] shadow-lg">
                   <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#DC2626]">
                     <ShieldAlert className="h-4 w-4" />
                     Do Not Do
                   </div>
                   <ul className="space-y-1.5 text-sm leading-snug">
-                    {incident.cautions.map((c, idx) => (
+                    {activeIncident.cautions.map((c, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#DC2626]" />
                         <span>{c}</span>
@@ -955,14 +1027,14 @@ export default function BystanderPage() {
                 </div>
               )}
 
-              {incident.first_aid_steps.length > 0 && (
+              {activeIncident && activeIncident.first_aid_steps.length > 0 && (
                 <div className="rounded-3xl bg-white p-5 text-[#041A3B] shadow-lg">
                   <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#10B981]">
                     <Check className="h-4 w-4" />
                     Do Now
                   </div>
                   <ul className="space-y-1.5 text-sm leading-snug">
-                    {incident.first_aid_steps.map((step, idx) => (
+                    {activeIncident.first_aid_steps.map((step, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#10B981]" />
                         <span>{step}</span>
@@ -1002,7 +1074,7 @@ export default function BystanderPage() {
         </main>
       )}
 
-      {/* Bottom Action Bar + Honest Location Row */}
+      {/* Bottom Action Bar + Sleek GPS Pill + 2G SMS */}
       <footer className="relative z-10 mx-auto w-full max-w-md space-y-3 pt-2">
         {modality === "voice" ? (
           <button
@@ -1043,7 +1115,7 @@ export default function BystanderPage() {
           </form>
         )}
 
-        <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-[#CBD5E1]/85">
+        <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-[#CBD5E1]/90">
           <button
             type="button"
             onClick={() => {
@@ -1052,15 +1124,13 @@ export default function BystanderPage() {
               );
               setPinModalOpen(true);
             }}
-            className="flex min-w-0 items-center gap-1.5 text-left hover:text-white"
+            className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-white/[0.07] px-3 py-1 text-left transition hover:bg-white/15"
           >
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#10B981]" />
+            <span className={`h-2 w-2 shrink-0 rounded-full ${gpsPill.dot}`} />
+            <MapPin className="h-3 w-3 shrink-0 opacity-80" />
             <span className="truncate">
               {locationName ? `${locationName} · ` : ""}
-              {accuracyBadge}
-            </span>
-            <span className="shrink-0 underline decoration-white/30 underline-offset-2">
-              Adjust Pin
+              {gpsPill.label}
             </span>
           </button>
           <button
@@ -1093,7 +1163,7 @@ export default function BystanderPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search street, landmark, or area..."
+                placeholder="Search Tamil Nadu road, area, or town..."
                 className="h-10 flex-1 rounded-full border border-slate-200 px-3.5 text-xs outline-none focus:border-[#041A3B]"
               />
               <button

@@ -1,37 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabaseClient } from "@/lib/supabase";
 import {
-  getFallbackIncidents,
-  updateFallbackIncident,
-} from "@/lib/fallbackStore";
-import { findNearestHospital } from "@/lib/hospitals";
+  listActiveIncidents,
+  patchIncident,
+} from "@/lib/incidentStore";
+import { getFallbackIncidents } from "@/lib/fallbackStore";
+import { matchHospitalForIncident } from "@/lib/hospitalMatcher";
 import { Incident, IncidentStatus } from "@/types/incident";
 
 export async function GET() {
-  const supabase = getSupabaseClient();
-  if (supabase) {
-    try {
-      const { data, error } = await supabase
-        .from("incidents")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(30);
-
-      if (!error && data) {
-        return NextResponse.json({ incidents: data, storage: "supabase" });
-      }
-      if (error) {
-        console.error("[/api/incidents] GET Supabase error:", error.message);
-      }
-    } catch (err) {
-      console.error("[/api/incidents] GET Supabase exception:", err);
-    }
-  }
-
-  return NextResponse.json({
-    incidents: getFallbackIncidents(),
-    storage: "memory_fallback",
-  });
+  const { incidents, storage } = await listActiveIncidents();
+  return NextResponse.json({ incidents, storage });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -41,6 +19,8 @@ export async function PATCH(req: NextRequest) {
       status?: IncidentStatus;
       latitude?: number | null;
       longitude?: number | null;
+      accuracy?: number | null;
+      is_manual_pin?: boolean;
       location_name?: string | null;
       transcript?: string;
       spoken_response?: string;
@@ -71,6 +51,12 @@ export async function PATCH(req: NextRequest) {
     if (body.location_name !== undefined) {
       patch.location_name = body.location_name;
     }
+    if (body.accuracy !== undefined) {
+      patch.accuracy = body.accuracy;
+    }
+    if (typeof body.is_manual_pin === "boolean") {
+      patch.is_manual_pin = body.is_manual_pin;
+    }
 
     if (
       typeof body.latitude === "number" &&
@@ -80,52 +66,26 @@ export async function PATCH(req: NextRequest) {
     ) {
       patch.latitude = body.latitude;
       patch.longitude = body.longitude;
-      const { hospital, etaMinutes } = findNearestHospital(
-        body.latitude,
-        body.longitude
-      );
-      patch.nearest_hospital = hospital.name;
-      patch.hospital_lat = hospital.lat;
-      patch.hospital_lng = hospital.lng;
-      patch.eta_minutes = etaMinutes;
+      const { incidents } = await listActiveIncidents();
+      const existing = incidents.find((i) => i.id === body.id);
+      const match = await matchHospitalForIncident({
+        latitude: body.latitude,
+        longitude: body.longitude,
+        severity: existing?.severity ?? "AMBER",
+        injuries: existing?.injuries ?? [],
+        clinicalFlags: existing?.clinical_flags,
+      });
+      patch.recommended_hospital = match.recommended_hospital;
+      patch.stabilization_hospital = match.stabilization_hospital;
+      patch.hospital_match_reason = match.hospital_match_reason;
+      patch.nearest_hospital = match.recommended_hospital?.name ?? null;
+      patch.hospital_lat = match.recommended_hospital?.lat ?? null;
+      patch.hospital_lng = match.recommended_hospital?.lng ?? null;
+      patch.eta_minutes = match.recommended_hospital?.eta_minutes ?? null;
     }
 
-    const supabase = getSupabaseClient();
-    if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from("incidents")
-          .update(patch)
-          .eq("id", body.id)
-          .select()
-          .single();
-
-        if (!error && data) {
-          return NextResponse.json({ incident: data, storage: "supabase" });
-        }
-
-        if (error && "location_name" in patch) {
-          const { location_name: locName, ...withoutLocName } = patch;
-          const retry = await supabase
-            .from("incidents")
-            .update(withoutLocName)
-            .eq("id", body.id)
-            .select()
-            .single();
-          if (!retry.error && retry.data) {
-            return NextResponse.json({
-              incident: { ...retry.data, location_name: locName ?? null },
-              storage: "supabase",
-            });
-          }
-        }
-      } catch (err) {
-        console.error("[/api/incidents] PATCH Supabase exception:", err);
-      }
-    }
-
-    const updated = updateFallbackIncident(body.id, patch);
-    if (!updated) {
+    const { incident, storage } = await patchIncident(body.id, patch);
+    if (!incident) {
       return NextResponse.json(
         {
           error: "Incident not found.",
@@ -135,7 +95,7 @@ export async function PATCH(req: NextRequest) {
         { status: 404 }
       );
     }
-    return NextResponse.json({ incident: updated, storage: "memory_fallback" });
+    return NextResponse.json({ incident, storage });
   } catch (err) {
     console.error("[/api/incidents] PATCH fatal error:", err);
     return NextResponse.json(

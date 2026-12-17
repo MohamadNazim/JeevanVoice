@@ -1,20 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const reverseCache = new Map<string, string>();
+const USER_AGENT = "JeevanVoice-Emergency-Dispatch/1.0";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const query = searchParams.get("q")?.trim();
 
-  // Forward search for Adjust Pin modal
+  // Forward search bounded to Tamil Nadu for Adjust Pin modal
   if (query) {
     try {
       const searchUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
         query
-      )}&limit=5&addressdetails=1`;
+      )}&viewbox=76.2,8.0,80.4,13.6&bounded=1&limit=5&addressdetails=1`;
       const res = await fetch(searchUrl, {
         headers: {
-          "User-Agent": "JeevanVoice/1.0",
+          "User-Agent": USER_AGENT,
           "Accept-Language": "en",
         },
       });
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest) {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`;
     const res = await fetch(url, {
       headers: {
-        "User-Agent": "JeevanVoice/1.0",
+        "User-Agent": USER_AGENT,
         "Accept-Language": "en",
       },
     });
@@ -71,6 +72,7 @@ export async function GET(req: NextRequest) {
       display_name?: string;
       address?: {
         road?: string;
+        amenity?: string;
         neighbourhood?: string;
         suburb?: string;
         village?: string;
@@ -81,20 +83,19 @@ export async function GET(req: NextRequest) {
     };
 
     const addr = data.address;
-    const primary =
-      addr?.road || addr?.neighbourhood || addr?.suburb || addr?.village;
-    const secondary =
-      addr?.suburb && addr.suburb !== primary
-        ? addr.suburb
-        : addr?.town || addr?.city || addr?.state_district;
+    const roadOrLandmark = addr?.road || addr?.amenity || addr?.neighbourhood;
+    const area = addr?.suburb || addr?.village;
+    const city = addr?.town || addr?.city || addr?.state_district;
+
+    const parts = [roadOrLandmark, area, city].filter(
+      (part, idx, arr): part is string =>
+        Boolean(part) && arr.indexOf(part) === idx
+    );
 
     const locationName =
-      primary && secondary
-        ? `${primary}, ${secondary}`
-        : primary ||
-          secondary ||
-          data.display_name?.split(",").slice(0, 2).join(",").trim() ||
-          null;
+      parts.length > 0
+        ? parts.join(", ")
+        : data.display_name?.split(",").slice(0, 3).join(",").trim() || null;
 
     if (locationName) {
       reverseCache.set(cacheKey, locationName);

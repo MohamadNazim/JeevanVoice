@@ -2,7 +2,15 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Code2, MapPin, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  Building2,
+  ChevronDown,
+  ChevronUp,
+  Code2,
+  MapPin,
+  Users,
+} from "lucide-react";
 import { Incident } from "@/types/incident";
 import { getSupabaseClient } from "@/lib/supabase";
 
@@ -10,15 +18,36 @@ const DispatchMap = dynamic(() => import("@/components/DispatchMap"), {
   ssr: false,
   loading: () => (
     <div className="flex h-full w-full items-center justify-center bg-[#041A3B] text-xs text-[#CBD5E1]">
-      Loading NH-45 Trauma Map...
+      Loading Tamil Nadu Trauma Map...
     </div>
   ),
 });
+
+function provenanceLabel(inc: Incident): { label: string; tone: string } {
+  const src = inc.recommended_hospital?.capability_source;
+  if (src === "verified_taei") {
+    return {
+      label: "Verified TAEI",
+      tone: "bg-emerald-50 text-[#10B981]",
+    };
+  }
+  if (src === "verified_registry") {
+    return {
+      label: "Verified Registry",
+      tone: "bg-blue-50 text-[#041A3B]",
+    };
+  }
+  return {
+    label: "OSM Unverified",
+    tone: "bg-amber-50 text-amber-700",
+  };
+}
 
 export default function DispatchPage() {
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [jsonOpenId, setJsonOpenId] = useState<string | null>(null);
+  const [witnessOpenId, setWitnessOpenId] = useState<string | null>(null);
   const [dispatchingId, setDispatchingId] = useState<string | null>(null);
   const syncChannelRef = useRef<BroadcastChannel | null>(null);
 
@@ -45,21 +74,17 @@ export default function DispatchPage() {
   useEffect(() => {
     loadIncidents();
 
-    // Instant <100ms sync via BroadcastChannel across /live iframes & tabs
     let ch: BroadcastChannel | null = null;
     if (typeof window !== "undefined" && "BroadcastChannel" in window) {
       ch = new BroadcastChannel("jeevanvoice-sync");
       syncChannelRef.current = ch;
-      ch.onmessage = (
-        event: MessageEvent<{ type?: string; incident?: Incident }>
-      ) => {
+      ch.onmessage = (event: MessageEvent<{ type?: string }>) => {
         if (event.data?.type === "INCIDENT_UPDATED") {
           loadIncidents();
         }
       };
     }
 
-    // Supabase Realtime subscription
     const supabase = getSupabaseClient();
     const channel = supabase
       ? supabase
@@ -74,7 +99,6 @@ export default function DispatchPage() {
           .subscribe()
       : null;
 
-    // Lightweight 2-second polling fallback so queue and map never freeze
     const timer = setInterval(loadIncidents, 2000);
 
     return () => {
@@ -148,17 +172,31 @@ export default function DispatchPage() {
             incidents.map((inc) => {
               const isSelected = selectedIncident?.id === inc.id;
               const isDispatched = inc.status === "DISPATCHED";
+              const tier = inc.ambulance_tier ?? (inc.als_required ? "ALS" : "BLS");
+              const reporters = inc.reporter_count ?? 1;
+              const escalations = inc.escalation_notes ?? [];
+              const prov = provenanceLabel(inc);
+              const precisionText = inc.is_manual_pin
+                ? "Pinned Exact"
+                : typeof inc.accuracy === "number"
+                ? `±${Math.round(inc.accuracy)}m`
+                : inc.latitude !== null
+                ? "GPS"
+                : "Location Pending";
+
               return (
                 <div
                   key={inc.id}
                   onClick={() => setSelectedId(inc.id)}
                   className={`cursor-pointer rounded-3xl bg-white p-4 text-[#041A3B] shadow-lg transition ${
-                    isSelected ? "ring-2 ring-white/80" : "opacity-95 hover:opacity-100"
+                    isSelected
+                      ? "ring-2 ring-white/80"
+                      : "opacity-95 hover:opacity-100"
                   }`}
                 >
-                  {/* Top Row: Severity + ALS + Victims */}
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
+                  {/* Top Row: Severity + Tier + Unit ID + Callers */}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5">
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${
                           inc.severity === "RED"
@@ -170,42 +208,128 @@ export default function DispatchPage() {
                       >
                         {inc.severity}
                       </span>
-                      {inc.als_required && (
-                        <span className="rounded-full bg-[#041A3B] px-2.5 py-0.5 text-[10px] font-semibold text-white">
-                          ALS
+                      <span className="rounded-full bg-[#041A3B] px-2.5 py-0.5 text-[10px] font-semibold text-white">
+                        {tier}
+                      </span>
+                      {inc.ambulance_unit_id && (
+                        <span className="font-mono-telemetry rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-700">
+                          {inc.ambulance_unit_id}
                         </span>
                       )}
                     </div>
-                    <span className="flex items-center gap-1 text-xs font-medium text-slate-600">
-                      <Users className="h-3.5 w-3.5" />
-                      {inc.victim_count}
-                    </span>
+
+                    <div className="flex items-center gap-2">
+                      {reporters > 1 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setWitnessOpenId(
+                              witnessOpenId === inc.id ? null : inc.id
+                            );
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800"
+                        >
+                          {reporters} Callers
+                          {witnessOpenId === inc.id ? (
+                            <ChevronUp className="h-3 w-3" />
+                          ) : (
+                            <ChevronDown className="h-3 w-3" />
+                          )}
+                        </button>
+                      )}
+                      <span className="flex items-center gap-1 text-xs font-medium text-slate-600">
+                        <Users className="h-3.5 w-3.5" />
+                        {inc.victim_count}
+                      </span>
+                    </div>
                   </div>
+
+                  {/* Escalation Alert */}
+                  {escalations.length > 0 && (
+                    <div className="mt-2 flex items-start gap-1.5 rounded-2xl bg-red-50 px-2.5 py-1.5 text-[11px] font-medium text-[#DC2626]">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>{escalations[escalations.length - 1]}</span>
+                    </div>
+                  )}
+
+                  {/* Expandable Witness Reports */}
+                  {witnessOpenId === inc.id &&
+                    inc.witness_reports &&
+                    inc.witness_reports.length > 0 && (
+                      <div className="mt-2 space-y-1 rounded-2xl bg-slate-50 p-2.5 text-[11px] text-slate-700">
+                        {inc.witness_reports.map((w, idx) => (
+                          <p key={idx}>
+                            <span className="font-semibold">
+                              Caller #{idx + 1}:
+                            </span>{" "}
+                            {w.summary}
+                          </p>
+                        ))}
+                      </div>
+                    )}
 
                   {/* Injuries */}
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {inc.injuries.map((inj, idx) => (
-                      <span
-                        key={idx}
-                        className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-[#041A3B]"
-                      >
-                        {inj}
-                      </span>
-                    ))}
-                  </div>
+                  {inc.injuries.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {inc.injuries.map((inj, idx) => (
+                        <span
+                          key={idx}
+                          className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-[#041A3B]"
+                        >
+                          {inj}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
-                  {/* Human-readable Location + GPS + View JSON toggle */}
-                  <div className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-[#041A3B]">
-                    <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-                    <span className="truncate">
-                      {inc.location_name
-                        ? inc.location_name
-                        : inc.latitude !== null
-                        ? "Resolving street address..."
-                        : "Location pending"}
+                  {/* Real Location + Precision Badge */}
+                  <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex min-w-0 items-center gap-1.5 font-medium text-[#041A3B]">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                      <span className="truncate">
+                        {inc.location_name
+                          ? inc.location_name
+                          : inc.latitude !== null
+                          ? `${inc.latitude.toFixed(4)}, ${inc.longitude?.toFixed(4)}`
+                          : "Location pending"}
+                      </span>
+                    </div>
+                    <span className="font-mono-telemetry shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-600">
+                      {precisionText}
                     </span>
                   </div>
 
+                  {/* Matched Hospital + Provenance + Match Reason */}
+                  {inc.nearest_hospital && (
+                    <div className="mt-2.5 rounded-2xl bg-slate-50 p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[#041A3B]">
+                          <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                          <span className="truncate">{inc.nearest_hospital}</span>
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${prov.tone}`}
+                        >
+                          {prov.label}
+                        </span>
+                      </div>
+                      {inc.hospital_match_reason && (
+                        <p className="mt-1 text-[11px] leading-snug text-slate-600">
+                          {inc.hospital_match_reason}
+                        </p>
+                      )}
+                      {inc.stabilization_hospital && (
+                        <p className="mt-1 text-[11px] font-medium text-amber-700">
+                          Nearest Stabilization ER:{" "}
+                          {inc.stabilization_hospital.shortName} (
+                          {inc.stabilization_hospital.distance_km} km)
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Monospace GPS + View JSON */}
                   <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
                     <span className="font-mono-telemetry">
                       {inc.latitude !== null && inc.longitude !== null
@@ -239,19 +363,19 @@ export default function DispatchPage() {
                       e.stopPropagation();
                       handleDispatch(inc.id);
                     }}
-                    className={`mt-3.5 flex h-10 w-full items-center justify-center rounded-full text-xs font-semibold transition ${
+                    className={`mt-3 flex h-10 w-full items-center justify-center rounded-full text-xs font-semibold transition ${
                       isDispatched
                         ? "bg-[#10B981] text-white"
                         : "bg-[#000000] text-white hover:bg-neutral-900"
                     }`}
                   >
                     {isDispatched
-                      ? `ALS DISPATCHED${
+                      ? `${tier} DISPATCHED${
                           inc.eta_minutes ? ` · ETA ${inc.eta_minutes}m` : ""
                         }`
                       : dispatchingId === inc.id
                       ? "DISPATCHING..."
-                      : "DISPATCH ALS AMBULANCE >>>"}
+                      : `DISPATCH ${tier} AMBULANCE >>>`}
                   </button>
                 </div>
               );

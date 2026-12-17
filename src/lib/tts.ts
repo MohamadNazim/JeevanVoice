@@ -1,7 +1,18 @@
-import { LanguageCode } from "@/types/incident";
+import { LanguageCode, TtsStatus } from "@/types/incident";
 
 const TTS_MODELS = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"] as const;
 const TTS_TIMEOUT_MS = 8000;
+const MAX_CACHE_SIZE = 50;
+const COOLDOWN_MS = 60_000;
+
+// In-memory LRU cache (Map preserves insertion order; delete+set refreshes recency)
+const ttsCache = new Map<string, Buffer>();
+let ttsCooldownUntil = 0;
+
+export interface TtsResult {
+  buffer: Buffer | null;
+  status: TtsStatus;
+}
 
 export function createWavBufferFromPcm(
   pcmData: Buffer,
@@ -31,25 +42,82 @@ export function createWavBufferFromPcm(
   return Buffer.concat([header, pcmData]);
 }
 
-function sanitizeSpokenText(raw: string): string {
-  return raw
-    .replace(/[*_`~#]/g, "")
+export function normalizeForSpeech(
+  raw: string,
+  language: LanguageCode
+): string {
+  let text = raw
+    .replace(/[*_`~#•]/g, "")
+    .replace(/[\u{1F300}-\u{1FAFF}]/gu, "")
     .replace(/^(Voice|Response|Reply|Tamil|Hindi|English)\s*:\s*/i, "")
+    .replace(/\b\d{1,2}\.\d{3,}\s*,\s*\d{1,2}\.\d{3,}\b/g, "")
+    .replace(/\s+/g, " ")
     .trim();
+
+  if (language === "en") {
+    text = text
+      .replace(/\bALS\b/g, "Advanced Life Support")
+      .replace(/\bBLS\b/g, "Basic Life Support");
+  }
+
+  return text;
 }
 
-export async function synthesizeSpeechWav(
+function getCachedWav(key: string): Buffer | null {
+  const hit = ttsCache.get(key);
+  if (!hit) return null;
+  ttsCache.delete(key);
+  ttsCache.set(key, hit);
+  return hit;
+}
+
+function setCachedWav(key: string, buf: Buffer): void {
+  if (ttsCache.has(key)) {
+    ttsCache.delete(key);
+  } else if (ttsCache.size >= MAX_CACHE_SIZE) {
+    const oldestKey = ttsCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      ttsCache.delete(oldestKey);
+    }
+  }
+  ttsCache.set(key, buf);
+}
+
+export async function synthesizeSpeechWithStatus(
   text: string,
-  _language: LanguageCode
-): Promise<Buffer | null> {
+  language: LanguageCode
+): Promise<TtsResult> {
+  const cleanText = normalizeForSpeech(text, language);
+  if (!cleanText) return { buffer: null, status: "failed" };
+
+  const cacheKey = `${language}:${cleanText}`;
+  const cached = getCachedWav(cacheKey);
+  if (cached) {
+    console.info(
+      JSON.stringify({
+        tag: "TTS",
+        model: "lru-cache",
+        lang: language,
+        chars: cleanText.length,
+        latencyMs: 0,
+        bytes: cached.length,
+        isRiff: true,
+      })
+    );
+    return { buffer: cached, status: "cached" };
+  }
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey.includes("your_gemini_api_key")) {
     console.error("[TTS] GEMINI_API_KEY is not configured.");
-    return null;
+    return { buffer: null, status: "failed" };
   }
 
-  const cleanText = sanitizeSpokenText(text);
-  if (!cleanText) return null;
+  if (Date.now() < ttsCooldownUntil) {
+    return { buffer: null, status: "rate_limited" };
+  }
+
+  let rateLimitedCount = 0;
 
   for (const model of TTS_MODELS) {
     const startedAt = Date.now();
@@ -74,7 +142,7 @@ export async function synthesizeSpeechWav(
                   text: cleanText,
                   speech_metadata: {
                     style:
-                      "calm, warm, steady, reassuring emergency responder",
+                      "warm, calm, empathetic, steady 108 emergency dispatcher",
                   },
                 },
               ],
@@ -96,9 +164,12 @@ export async function synthesizeSpeechWav(
       const latencyMs = Date.now() - startedAt;
 
       if (!res.ok) {
+        if (res.status === 429) {
+          rateLimitedCount += 1;
+        }
         const errBody = await res.text().catch(() => "");
         console.error(
-          `[TTS] ${model} HTTP ${res.status} (${latencyMs}ms): ${errBody.slice(0, 300)}`
+          `[TTS] ${model} HTTP ${res.status} (${latencyMs}ms): ${errBody.slice(0, 260)}`
         );
         continue;
       }
@@ -123,17 +194,27 @@ export async function synthesizeSpeechWav(
       }
 
       const rawBuf = Buffer.from(audioPart.inlineData.data, "base64");
-      const isAlreadyRiff =
+      const isRiff =
         rawBuf.length >= 4 && rawBuf.subarray(0, 4).toString("ascii") === "RIFF";
 
-      const wavBuf = isAlreadyRiff
+      const wavBuf = isRiff
         ? rawBuf
         : createWavBufferFromPcm(rawBuf, 24000, 1, 16);
 
+      setCachedWav(cacheKey, wavBuf);
+
       console.info(
-        `[TTS] ${model} HTTP ${res.status} in ${latencyMs}ms · ${wavBuf.length} bytes (RIFF=${isAlreadyRiff})`
+        JSON.stringify({
+          tag: "TTS",
+          model,
+          lang: language,
+          chars: cleanText.length,
+          latencyMs,
+          bytes: wavBuf.length,
+          isRiff,
+        })
       );
-      return wavBuf;
+      return { buffer: wavBuf, status: "ok" };
     } catch (err) {
       const latencyMs = Date.now() - startedAt;
       console.error(`[TTS] ${model} failed (${latencyMs}ms):`, err);
@@ -142,5 +223,18 @@ export async function synthesizeSpeechWav(
     }
   }
 
-  return null;
+  if (rateLimitedCount >= TTS_MODELS.length) {
+    ttsCooldownUntil = Date.now() + COOLDOWN_MS;
+    console.warn("[TTS] Both TTS models returned 429 — entering 60s cooldown.");
+  }
+
+  return { buffer: null, status: rateLimitedCount > 0 ? "rate_limited" : "failed" };
+}
+
+export async function synthesizeSpeechWav(
+  text: string,
+  language: LanguageCode
+): Promise<Buffer | null> {
+  const res = await synthesizeSpeechWithStatus(text, language);
+  return res.buffer;
 }

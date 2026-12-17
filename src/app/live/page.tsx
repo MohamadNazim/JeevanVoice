@@ -40,14 +40,18 @@ export default function LiveOverviewPage() {
     };
   }, [fetchTelemetry]);
 
-  const activeCalls = incidents.filter((i) => i.status !== "RESOLVED").length;
+  const activeIncidents = incidents.filter((i) => i.status !== "RESOLVED").length;
+  const duplicateCallsLinked = incidents.reduce(
+    (sum, i) => sum + Math.max(0, (i.reporter_count ?? 1) - 1),
+    0
+  );
   const unitsDispatched = incidents.filter(
     (i) => i.status === "DISPATCHED"
   ).length;
   const latencies = incidents
     .map((i) => i.triage_latency_ms)
     .filter((v): v is number => typeof v === "number" && v > 0);
-  const avgLatencyMs =
+  const avgTurnLatencyMs =
     latencies.length > 0
       ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
       : 0;
@@ -75,27 +79,34 @@ export default function LiveOverviewPage() {
           </span>
         </div>
 
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-5">
           {/* Live Telemetry Counters */}
-          <div className="hidden items-center gap-5 text-xs md:flex">
-            <div className="flex items-center gap-2">
-              <span className="text-[#CBD5E1]">Active Calls</span>
+          <div className="hidden items-center gap-4 text-xs lg:flex">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[#CBD5E1]">Active Incidents</span>
               <span className="font-mono-telemetry font-semibold text-white">
-                {activeCalls}
+                {activeIncidents}
               </span>
             </div>
             <div className="h-3.5 w-px bg-white/10" />
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[#CBD5E1]">Duplicate Calls Linked</span>
+              <span className="font-mono-telemetry font-semibold text-amber-300">
+                {duplicateCallsLinked}
+              </span>
+            </div>
+            <div className="h-3.5 w-px bg-white/10" />
+            <div className="flex items-center gap-1.5">
               <span className="text-[#CBD5E1]">Units Dispatched</span>
               <span className="font-mono-telemetry font-semibold text-[#10B981]">
                 {unitsDispatched}
               </span>
             </div>
             <div className="h-3.5 w-px bg-white/10" />
-            <div className="flex items-center gap-2">
-              <span className="text-[#CBD5E1]">Avg Triage Latency</span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[#CBD5E1]">Avg Turn Latency</span>
               <span className="font-mono-telemetry font-semibold text-white">
-                {avgLatencyMs > 0 ? `${avgLatencyMs} ms` : "—"}
+                {avgTurnLatencyMs > 0 ? `${avgTurnLatencyMs} ms` : "—"}
               </span>
             </div>
           </div>
