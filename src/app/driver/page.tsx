@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
+  AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   ExternalLink,
   MapPin,
@@ -15,11 +17,12 @@ import {
 import { DriverStatus, Incident } from "@/types/incident";
 import { getSupabaseClient } from "@/lib/supabase";
 import { JeevanVoiceBrand } from "@/components/JeevanVoiceBrand";
+import { getSeverityStyle } from "@/components/severityTokens";
 
 const DispatchMap = dynamic(() => import("@/components/DispatchMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full w-full items-center justify-center bg-[#031024] text-xs text-slate-400">
+    <div className="animate-shimmer flex h-full w-full items-center justify-center bg-surface-0 text-xs text-secondary">
       Loading In-Cab Route Map...
     </div>
   ),
@@ -70,8 +73,46 @@ function activeFlagLabels(inc: Incident): string[] {
   return labels;
 }
 
+const DRIVER_STATUS_STEPS: {
+  status: DriverStatus;
+  label: string;
+  ctaLabel: string;
+}[] = [
+  {
+    status: "ACCEPTED",
+    label: "Accept & En Route",
+    ctaLabel: "Accept Mission & Depart",
+  },
+  {
+    status: "ARRIVED_SCENE",
+    label: "Arrived on Scene",
+    ctaLabel: "Confirm Arrived on Scene",
+  },
+  {
+    status: "TRANSPORTING",
+    label: "Transporting",
+    ctaLabel: "Start Transport to Hospital",
+  },
+  {
+    status: "HANDOVER_COMPLETE",
+    label: "Handover Done",
+    ctaLabel: "Complete Trauma Handover",
+  },
+];
+
+function getNextDriverStep(
+  current: DriverStatus
+): (typeof DRIVER_STATUS_STEPS)[number] | null {
+  if (current === "STANDBY") return DRIVER_STATUS_STEPS[0];
+  if (current === "ACCEPTED") return DRIVER_STATUS_STEPS[1];
+  if (current === "ARRIVED_SCENE") return DRIVER_STATUS_STEPS[2];
+  if (current === "TRANSPORTING") return DRIVER_STATUS_STEPS[3];
+  return null;
+}
+
 export default function DriverMdtPage() {
   const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [autoRead, setAutoRead] = useState(true);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
@@ -147,6 +188,8 @@ export default function DriverMdtPage() {
       setIncidents(data.incidents);
     } catch {
       // ignore
+    } finally {
+      setInitialLoading(false);
     }
   }, []);
 
@@ -264,6 +307,8 @@ export default function DriverMdtPage() {
   const currentDriverStatus: DriverStatus =
     activeMission?.driver_status ?? "STANDBY";
 
+  const nextStep = getNextDriverStep(currentDriverStatus);
+
   const briefText = activeMission
     ? activeMission.driver_brief_text ||
       `Priority ${activeMission.severity} ${
@@ -274,30 +319,36 @@ export default function DriverMdtPage() {
     : "";
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#031024] text-white">
+    <div className="flex min-h-screen w-full flex-col bg-surface-0 text-primary lg:h-screen lg:overflow-hidden">
       {/* Driver MDT Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#041A3B]/95 px-5 py-3 backdrop-blur-md">
-        <div className="flex items-center gap-3">
-          <JeevanVoiceBrand iconSize={40} wordmarkSize={18} />
-          <span className="font-mono-telemetry rounded-full border border-sky-400/30 bg-sky-500/15 px-3 py-1 text-[11px] font-bold text-sky-200">
-            108 DRIVER MDT · UNIT {unitId}
-          </span>
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-surface-1/95 px-4 py-3 backdrop-blur-md">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <JeevanVoiceBrand iconSize={36} showWordmark={false} />
+          <div>
+            <div className="text-sm font-bold leading-tight text-primary">
+              108 Driver MDT
+            </div>
+            <div className="font-mono-telemetry text-xs font-semibold text-info">
+              UNIT {unitId}
+            </div>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            aria-pressed={autoRead}
             onClick={() => setAutoRead((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
               autoRead
-                ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-300"
-                : "border-white/15 bg-white/5 text-slate-300"
+                ? "border-severity-green-border bg-severity-green-soft text-severity-green"
+                : "border-border-subtle bg-surface-2 text-secondary hover:text-primary"
             }`}
           >
             {autoRead ? (
-              <Volume2 className="h-3.5 w-3.5" />
+              <Volume2 className="h-4 w-4" />
             ) : (
-              <VolumeX className="h-3.5 w-3.5" />
+              <VolumeX className="h-4 w-4" />
             )}
             Auto-Read Brief {autoRead ? "ON" : "OFF"}
           </button>
@@ -306,104 +357,108 @@ export default function DriverMdtPage() {
             <button
               type="button"
               onClick={() => speakDriverBrief(briefText)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-[#041A3B] transition hover:bg-slate-200"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-info-solid px-4 py-2 text-xs font-bold text-surface-0 transition hover:brightness-110"
             >
-              <Volume2 className="h-3.5 w-3.5" />
+              <Volume2 className="h-4 w-4" />
               Replay Voice Brief
             </button>
           )}
         </div>
       </header>
 
-      {/* Main Split: In-Cab Mission Controls + Embedded Live Route Map */}
-      {!activeMission ? (
-        <main className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-          <Radio className="h-10 w-10 animate-pulse text-sky-400" />
-          <h2 className="mt-4 text-lg font-semibold text-white">
+      {/* Main Content */}
+      {initialLoading ? (
+        <main className="flex-1 space-y-4 p-4">
+          <div className="animate-shimmer h-36 rounded-2xl border border-border-subtle bg-surface-2" />
+          <div className="animate-shimmer h-44 rounded-2xl border border-border-subtle bg-surface-2" />
+        </main>
+      ) : !activeMission ? (
+        <main className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-info-border bg-info-soft">
+            <Radio className="h-8 w-8 animate-pulse text-info" />
+          </div>
+          <h2 className="mt-4 text-lg font-bold text-primary">
             Unit Standing By for 108 Dispatch
           </h2>
-          <p className="mt-1 max-w-md text-xs text-slate-400">
+          <p className="mt-2 max-w-md text-xs leading-relaxed text-secondary">
             When the 108 Dispatcher clicks &ldquo;TRANSMIT TO DRIVER MDT&rdquo;,
-            the mission packet, voice brief, equipment checklist, and Google Maps
-            navigation will appear here immediately.
+            the mission packet, voice brief, equipment checklist, and navigation
+            route will appear here immediately.
           </p>
         </main>
       ) : (
-        <div className="flex flex-1 overflow-hidden">
+        <div className="flex flex-1 flex-col lg:flex-row lg:overflow-hidden">
           {/* Left Mission Panel */}
-          <section className="flex h-full w-[52%] min-w-[420px] flex-col justify-between overflow-y-auto border-r border-white/10 p-4 space-y-3">
+          <section className="flex w-full flex-col justify-between space-y-4 border-b border-border-subtle bg-surface-1 p-4 lg:h-full lg:w-[52%] lg:min-w-[440px] lg:overflow-y-auto lg:border-r lg:border-b-0">
             <div className="space-y-3">
               {/* Priority Mission Banner */}
-              <div
-                className={`rounded-3xl border p-4 ${
-                  activeMission.severity === "RED"
-                    ? "border-[#E11D48]/50 bg-[#E11D48]/15"
-                    : "border-amber-400/40 bg-amber-500/15"
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`rounded-full px-3 py-0.5 text-xs font-extrabold tracking-wider text-white ${
-                        activeMission.severity === "RED"
-                          ? "bg-[#E11D48]"
-                          : activeMission.severity === "AMBER"
-                          ? "bg-amber-500"
-                          : "bg-[#10B981]"
-                      }`}
-                    >
-                      {activeMission.severity} ·{" "}
-                      {activeMission.ambulance_tier ?? "ALS"} PRIORITY
-                    </span>
-                    <span className="flex items-center gap-1 text-xs font-semibold text-white">
-                      <Users className="h-3.5 w-3.5" />
-                      {activeMission.victim_count} Victim
-                      {activeMission.victim_count > 1 ? "s" : ""}
-                    </span>
-                  </div>
-                  <span className="font-mono-telemetry rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-sky-200">
-                    STATUS: {currentDriverStatus}
-                  </span>
-                </div>
+              {(() => {
+                const sev = getSeverityStyle(activeMission.severity);
+                const flags = activeFlagLabels(activeMission);
+                return (
+                  <div className={`rounded-2xl border p-4 ${sev.cardSurface}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-extrabold ${sev.solidBg} ${sev.badgeText}`}
+                        >
+                          {activeMission.severity} ·{" "}
+                          {activeMission.ambulance_tier ?? "ALS"} PRIORITY
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
+                          <Users className="h-4 w-4 text-info" />
+                          {activeMission.victim_count} Victim
+                          {activeMission.victim_count > 1 ? "s" : ""}
+                        </span>
+                      </div>
+                      <span className="font-mono-telemetry rounded-full border border-border-subtle bg-surface-0/80 px-2.5 py-1 text-xs font-semibold text-info">
+                        {currentDriverStatus}
+                      </span>
+                    </div>
 
-                {/* Key Clinical Flags */}
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {activeFlagLabels(activeMission).map((flag) => (
-                    <span
-                      key={flag}
-                      className="rounded-full border border-white/15 bg-[#031024]/70 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-rose-200"
-                    >
-                      {flag}
-                    </span>
-                  ))}
-                </div>
+                    {/* Red-Flag Clinical List with Severity Tokens */}
+                    {flags.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {flags.map((flag) => (
+                          <span
+                            key={flag}
+                            className="inline-flex items-center gap-1 rounded-full border border-severity-red-border bg-severity-red-soft px-2.5 py-1 text-xs font-bold text-severity-red"
+                          >
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                            {flag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
-                {/* Dispatcher Voice Instruction Box */}
-                <div className="mt-3 rounded-2xl border border-white/15 bg-[#031024]/80 p-3">
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-sky-300">
-                    Dispatcher Voice Instruction
+                    {/* Dispatcher Voice Instruction Box */}
+                    <div className="mt-3 rounded-2xl border border-border-subtle bg-surface-0/85 p-3.5">
+                      <div className="text-xs font-bold text-info">
+                        Dispatcher Voice Instruction
+                      </div>
+                      <p className="mt-1 text-sm font-medium leading-relaxed text-primary">
+                        {briefText}
+                      </p>
+                    </div>
                   </div>
-                  <p className="mt-1 text-sm font-medium leading-snug text-white">
-                    {briefText}
-                  </p>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Two-Leg Navigation Strip */}
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {/* Leg 1: Pickup Scene */}
-                <div className="flex flex-col justify-between rounded-3xl border border-white/10 border-t-2 border-t-sky-400 bg-[#081E42]/90 p-4">
+                <div className="flex flex-col justify-between rounded-2xl border border-border-subtle border-t-2 border-t-info bg-surface-2 p-4">
                   <div>
-                    <div className="text-[10px] font-bold uppercase tracking-widest text-sky-300">
+                    <div className="text-xs font-bold text-info">
                       Leg 1 · Pickup Scene
                     </div>
-                    <p className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold text-white">
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />
+                    <p className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold text-primary">
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-info" />
                       <span>
                         {activeMission.location_name || "Awaiting GPS pin"}
                       </span>
                     </p>
-                    <p className="font-mono-telemetry mt-1 text-xs text-slate-300">
+                    <p className="font-mono-telemetry mt-1 text-xs text-secondary">
                       {activeMission.assigned_ambulance
                         ? `${activeMission.assigned_ambulance.pickup_distance_km} km · ${activeMission.assigned_ambulance.pickup_eta_mins} min ETA`
                         : "Distance calculating"}
@@ -415,32 +470,32 @@ export default function DriverMdtPage() {
                         href={`https://www.google.com/maps/dir/?api=1&destination=${activeMission.latitude},${activeMission.longitude}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="mt-3 inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-sky-500 px-4 text-xs font-bold text-[#031024] transition hover:bg-sky-400"
+                        className="mt-3 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-info-solid px-4 py-2 text-xs font-bold text-surface-0 transition hover:brightness-110"
                       >
-                        <Navigation className="h-3.5 w-3.5" />
+                        <Navigation className="h-4 w-4" />
                         Open Scene in Google Maps
-                        <ExternalLink className="h-3 w-3" />
+                        <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     )}
                 </div>
 
                 {/* Leg 2: Drop-Off Trauma Hospital */}
-                <div className="flex flex-col justify-between rounded-3xl border border-white/10 border-t-2 border-t-emerald-400 bg-[#081E42]/90 p-4">
+                <div className="flex flex-col justify-between rounded-2xl border border-border-subtle border-t-2 border-t-severity-green bg-surface-2 p-4">
                   <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-severity-green">
                         Leg 2 · Receiving Hospital
                       </span>
-                      <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[9px] font-bold text-emerald-200">
-                        Trauma Bay Pre-Alerted
+                      <span className="rounded-full border border-severity-green-border bg-severity-green-soft px-2 py-0.5 text-xs font-bold text-severity-green">
+                        Pre-Alerted
                       </span>
                     </div>
-                    <p className="mt-1.5 text-sm font-semibold leading-snug text-white break-words">
+                    <p className="mt-1.5 text-sm font-semibold leading-snug text-primary break-words">
                       {activeMission.nearest_hospital || "Matching hospital..."}
                     </p>
-                    <p className="font-mono-telemetry mt-1 text-xs text-emerald-300">
-                      {activeMission.recommended_hospital?.distance_km ?? "?"} km ·{" "}
-                      {activeMission.eta_minutes ?? "?"} min transfer ETA
+                    <p className="font-mono-telemetry mt-1 text-xs text-severity-green">
+                      {activeMission.recommended_hospital?.distance_km ?? "?"}{" "}
+                      km · {activeMission.eta_minutes ?? "?"} min transfer ETA
                     </p>
                   </div>
                   {activeMission.hospital_lat !== null &&
@@ -449,28 +504,28 @@ export default function DriverMdtPage() {
                         href={`https://www.google.com/maps/dir/?api=1&destination=${activeMission.hospital_lat},${activeMission.hospital_lng}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="mt-3 inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-emerald-500 px-4 text-xs font-bold text-[#031024] transition hover:bg-emerald-400"
+                        className="mt-3 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-severity-green px-4 py-2 text-xs font-bold text-surface-0 transition hover:brightness-110"
                       >
-                        <Navigation className="h-3.5 w-3.5" />
+                        <Navigation className="h-4 w-4" />
                         Open Hospital Route
-                        <ExternalLink className="h-3 w-3" />
+                        <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     )}
                 </div>
               </div>
 
               {/* In-Cab Equipment Prep Checklist */}
-              <div className="rounded-3xl border border-white/10 bg-[#081E42]/90 p-4">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-slate-300">
+              <div className="rounded-2xl border border-border-subtle bg-surface-2 p-4">
+                <div className="text-xs font-bold text-secondary">
                   In-Cab Equipment Prep Checklist
                 </div>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="mt-2.5 flex flex-wrap gap-2">
                   {buildEquipmentChecklist(activeMission).map((item) => (
                     <span
                       key={item}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#031024]/70 px-3 py-1 text-xs font-medium text-white"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-1 px-3 py-1.5 text-xs font-medium text-primary"
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5 text-[#10B981]" />
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-severity-green" />
                       {item}
                     </span>
                   ))}
@@ -478,38 +533,53 @@ export default function DriverMdtPage() {
               </div>
             </div>
 
-            {/* One-Tap Glove-Friendly Driver Status Progression Buttons */}
-            <div className="grid grid-cols-2 gap-2 pt-2 sm:grid-cols-4">
-              {(
-                [
-                  { status: "ACCEPTED", label: "ACCEPT & EN ROUTE" },
-                  { status: "ARRIVED_SCENE", label: "ARRIVED ON SCENE" },
-                  { status: "TRANSPORTING", label: "TRANSPORTING TO HOSPITAL" },
-                  { status: "HANDOVER_COMPLETE", label: "HANDOVER COMPLETE" },
-                ] as const
-              ).map((btn) => {
-                const isActive = currentDriverStatus === btn.status;
-                return (
-                  <button
-                    key={btn.status}
-                    type="button"
-                    disabled={updatingStatus}
-                    onClick={() => handleDriverStatus(btn.status)}
-                    className={`flex h-12 items-center justify-center rounded-2xl px-2 text-center text-[11px] font-bold tracking-wide transition ${
-                      isActive
-                        ? "bg-[#10B981] text-[#031024] shadow-[0_0_20px_rgba(16,185,129,0.4)]"
-                        : "border border-white/15 bg-[#081E42] text-white hover:bg-white/10"
-                    }`}
-                  >
-                    {btn.label}
-                  </button>
-                );
-              })}
+            {/* Glove-Friendly Status Controls: Single Large Full-Width Next Action + >=56px Stage Buttons */}
+            <div className="space-y-2.5 pt-1">
+              {nextStep ? (
+                <button
+                  type="button"
+                  disabled={updatingStatus}
+                  onClick={() => handleDriverStatus(nextStep.status)}
+                  className="flex min-h-[60px] w-full items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#06B6D4] to-[#22C55E] px-5 py-3 text-left text-base font-extrabold text-surface-0 shadow-[0_10px_28px_rgba(34,197,94,0.3)] transition hover:brightness-110 disabled:opacity-50"
+                >
+                  <span>
+                    {updatingStatus ? "Updating status..." : nextStep.ctaLabel}
+                  </span>
+                  <ArrowRight className="h-5 w-5 shrink-0" />
+                </button>
+              ) : (
+                <div className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border border-severity-green-border bg-severity-green-soft px-4 text-sm font-bold text-severity-green">
+                  <CheckCircle2 className="h-5 w-5" />
+                  Trauma Handover Complete
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {DRIVER_STATUS_STEPS.map((btn) => {
+                  const isActive = currentDriverStatus === btn.status;
+                  return (
+                    <button
+                      key={btn.status}
+                      type="button"
+                      aria-pressed={isActive}
+                      disabled={updatingStatus}
+                      onClick={() => handleDriverStatus(btn.status)}
+                      className={`flex min-h-[56px] items-center justify-center rounded-2xl px-2.5 py-2 text-center text-xs font-bold leading-snug transition ${
+                        isActive
+                          ? "bg-severity-green text-surface-0 shadow-[0_0_18px_rgba(34,197,94,0.35)]"
+                          : "border border-border-subtle bg-surface-2 text-primary hover:border-border-strong"
+                      }`}
+                    >
+                      {btn.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </section>
 
           {/* Right Embedded Live Route Map */}
-          <main className="h-full flex-1">
+          <main className="h-[340px] w-full lg:h-full lg:flex-1">
             <DispatchMap selectedIncident={activeMission} />
           </main>
         </div>

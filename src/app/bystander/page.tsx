@@ -6,6 +6,7 @@ import {
   Check,
   Copy,
   HeartPulse,
+  Loader2,
   MapPin,
   MessageSquare,
   Mic,
@@ -13,6 +14,7 @@ import {
   Search,
   Send,
   ShieldAlert,
+  Volume2,
   X,
 } from "lucide-react";
 import { Incident, LanguageCode, Modality, TtsStatus } from "@/types/incident";
@@ -24,8 +26,8 @@ import { JeevanVoiceBrand } from "@/components/JeevanVoiceBrand";
 const PinPickerMap = dynamic(() => import("@/components/PinPickerMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-56 w-full items-center justify-center rounded-2xl bg-slate-100 text-xs text-slate-500">
-      Loading map...
+    <div className="animate-shimmer flex h-56 w-full items-center justify-center rounded-2xl border border-border-subtle bg-surface-2 text-xs text-secondary">
+      Loading Tamil Nadu map...
     </div>
   ),
 });
@@ -83,6 +85,7 @@ const UI_COPY: Record<
     idleStatus: string;
     listeningStatus: string;
     thinkingStatus: string;
+    stateLabels: Record<CallState, string>;
     textPlaceholder: string;
     quickAsks: string[];
   }
@@ -91,6 +94,12 @@ const UI_COPY: Record<
     idleStatus: "என்ன நடந்தது என்று பேசுங்கள். 108 உதவி தயாராக உள்ளது.",
     listeningStatus: "கேட்கிறது... என்ன நடந்தது என்று சொல்லுங்கள்",
     thinkingStatus: "108 அவசர மருத்துவரிடம் இணைக்கிறது...",
+    stateLabels: {
+      IDLE: "தயார் · பேச தட்டவும்",
+      LISTENING: "கேட்கிறது...",
+      THINKING: "ஆய்வு செய்கிறது...",
+      SPEAKING: "பேசுகிறது · குறுக்கிட தட்டவும்",
+    },
     textPlaceholder: "என்ன நடந்தது என்று தட்டச்சு செய்யுங்கள்...",
     quickAsks: ["ரத்தம் நிற்கவில்லை", "மயக்கமாக இருக்கிறார்", "மூச்சு திணறல்"],
   },
@@ -98,6 +107,12 @@ const UI_COPY: Record<
     idleStatus: "Tap below to speak. Emergency care is ready.",
     listeningStatus: "Listening... tell me what happened",
     thinkingStatus: "Connecting to 108 triage...",
+    stateLabels: {
+      IDLE: "Ready",
+      LISTENING: "Listening",
+      THINKING: "Processing",
+      SPEAKING: "Speaking · Tap to interrupt",
+    },
     textPlaceholder: "Describe the emergency or ask first-aid...",
     quickAsks: ["Heavy bleeding", "Unconscious", "Not breathing"],
   },
@@ -105,6 +120,12 @@ const UI_COPY: Record<
     idleStatus: "बोलने के लिए नीचे टैप करें। 108 सहायता तैयार है।",
     listeningStatus: "सुन रहे हैं... बताएं क्या हुआ",
     thinkingStatus: "108 ट्राइएज से जुड़ रहे हैं...",
+    stateLabels: {
+      IDLE: "तैयार",
+      LISTENING: "सुन रहे हैं",
+      THINKING: "जांच हो रही है",
+      SPEAKING: "बोल रहा है · टोकने के लिए टैप करें",
+    },
     textPlaceholder: "आपातकाल का वर्णन करें या प्राथमिक उपचार पूछें...",
     quickAsks: ["खून नहीं रुक रहा", "बेहोश है", "सांस लेने में दिक्कत"],
   },
@@ -564,7 +585,6 @@ export default function BystanderPage() {
     },
     [
       broadcastSync,
-      callerSessionId,
       playAckTone,
       speakResponse,
       upsertSessionIncident,
@@ -703,11 +723,13 @@ export default function BystanderPage() {
     startListening();
   };
 
-  // Instant Barge-In when tapping the pulsing white orb while SPEAKING
+  // Instant Barge-In when tapping the orb while SPEAKING (or start when IDLE)
   const handleOrbTap = () => {
     if (callState === "SPEAKING" && callActiveRef.current) {
       stopAudioOnly();
       startListening();
+    } else if (callState === "IDLE") {
+      handleToggleCall();
     }
   };
 
@@ -824,33 +846,38 @@ export default function BystanderPage() {
 
   const copy = UI_COPY[language];
   const isCallActive = callState !== "IDLE";
+  const isIndicLang = language === "ta" || language === "hi";
 
   const gpsPill = isManualPin
-    ? { label: "Manual Pin", dot: "bg-[#10B981]" }
+    ? { label: "Manual Pin", dot: "bg-severity-green" }
     : gpsFix
     ? gpsFix.accuracy <= 100
       ? {
           label: `Exact GPS · ±${Math.round(gpsFix.accuracy)}m`,
-          dot: "bg-[#10B981]",
+          dot: "bg-severity-green",
         }
       : {
           label: `Approx Wi-Fi · ±${Math.round(gpsFix.accuracy)}m`,
-          dot: "bg-amber-400",
+          dot: "bg-severity-amber",
         }
     : gpsUnavailable
-    ? { label: "Location pending — Tap to Pin", dot: "bg-amber-400" }
-    : { label: "Locating GPS...", dot: "bg-white/50 animate-pulse" };
+    ? { label: "Location pending — Tap to Pin", dot: "bg-severity-amber" }
+    : { label: "Locating GPS...", dot: "bg-info animate-pulse" };
+
+  const fullLocationText = locationName
+    ? `${locationName} · ${gpsPill.label}`
+    : gpsPill.label;
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#041A3B] px-6 py-6 text-white">
-      {/* Subtle 4% opacity white medical-cross watermark behind center */}
+    <div className="relative flex min-h-screen flex-col justify-between overflow-x-hidden bg-surface-1 px-4 py-4 text-primary sm:px-5 sm:py-5">
+      {/* Subtle medical-cross watermark behind center */}
       <div
         className="pointer-events-none absolute inset-0 flex items-center justify-center"
         aria-hidden="true"
       >
         <svg
           viewBox="0 0 120 120"
-          className="h-[340px] w-[340px] text-white opacity-[0.04]"
+          className="h-[320px] w-[320px] text-primary opacity-[0.035]"
           fill="currentColor"
         >
           <path d="M44 12h32v32h32v32H76v32H44V76H12V44h32V12z" />
@@ -858,69 +885,90 @@ export default function BystanderPage() {
       </div>
 
       {/* Top Bar + Modality Toggle + Multi-Incident Strip + Status Cards */}
-      <div className="relative z-10 mx-auto w-full max-w-md space-y-4">
-        <header className="flex items-center justify-between gap-2">
-          <JeevanVoiceBrand iconSize={42} wordmarkSize={19} />
+      <div className="relative z-10 mx-auto w-full max-w-md space-y-3">
+        {/* Header: Icon-only brand mark so wordmark never wraps, plus non-compressing controls */}
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex shrink-0 items-center gap-2" aria-label="JeevanVoice 108 Emergency">
+            <JeevanVoiceBrand iconSize={36} showWordmark={false} />
+            <span className="font-mono-telemetry rounded-md border border-emergency-border bg-emergency-soft px-2 py-0.5 text-xs font-bold text-severity-red">
+              108
+            </span>
+          </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <button
               type="button"
               onClick={resetForNewCaller}
               title="Simulate a new caller session"
-              className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[10px] font-semibold text-sky-200 transition hover:bg-white/15"
+              className="min-h-[44px] shrink-0 rounded-full border border-border-subtle bg-surface-2 px-3 py-1.5 text-xs font-semibold text-secondary transition hover:border-border-strong hover:text-primary"
             >
               New Caller
             </button>
-            <div className="flex items-center rounded-full border border-white/10 bg-white/10 p-0.5 text-xs">
-            {(
-              [
-                { code: "ta", label: "தமிழ்" },
-                { code: "en", label: "EN" },
-                { code: "hi", label: "हिं" },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.code}
-                type="button"
-                onClick={() => setLanguage(item.code)}
-                className={`rounded-full px-3 py-1 font-medium transition ${
-                  language === item.code
-                    ? "bg-white text-[#041A3B]"
-                    : "text-[#CBD5E1] hover:text-white"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+            <div
+              role="group"
+              aria-label="Language selector"
+              className="flex items-center rounded-full border border-border-subtle bg-surface-2 p-1"
+            >
+              {(
+                [
+                  { code: "ta", label: "தமிழ்", name: "Tamil" },
+                  { code: "en", label: "EN", name: "English" },
+                  { code: "hi", label: "हिं", name: "Hindi" },
+                ] as const
+              ).map((item) => {
+                const isSelected = language === item.code;
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    aria-pressed={isSelected}
+                    title={item.name}
+                    onClick={() => setLanguage(item.code)}
+                    className={`min-h-[36px] min-w-[42px] rounded-full px-2.5 py-1 text-sm font-semibold leading-normal transition ${
+                      isSelected
+                        ? "bg-info-solid text-surface-0 shadow-[0_0_12px_rgba(6,182,212,0.35)]"
+                        : "text-secondary hover:text-primary"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </header>
 
-        {/* Clean minimal Voice | Text toggle */}
+        {/* Clean Voice | Text toggle */}
         <div className="flex justify-center">
-          <div className="inline-flex rounded-full bg-white/10 p-1 text-xs">
+          <div
+            role="group"
+            aria-label="Input modality"
+            className="inline-flex rounded-full border border-border-subtle bg-surface-2 p-1"
+          >
             <button
               type="button"
+              aria-pressed={modality === "voice"}
               onClick={() => setModality("voice")}
-              className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 font-medium transition ${
+              className={`flex min-h-[44px] items-center gap-1.5 rounded-full px-5 py-1.5 text-xs font-semibold transition ${
                 modality === "voice"
-                  ? "bg-white text-[#041A3B]"
-                  : "text-[#CBD5E1] hover:text-white"
+                  ? "bg-primary text-surface-0"
+                  : "text-secondary hover:text-primary"
               }`}
             >
-              <Mic className="h-3.5 w-3.5" />
+              <Mic className="h-4 w-4" />
               Voice
             </button>
             <button
               type="button"
+              aria-pressed={modality === "text"}
               onClick={() => setModality("text")}
-              className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 font-medium transition ${
+              className={`flex min-h-[44px] items-center gap-1.5 rounded-full px-5 py-1.5 text-xs font-semibold transition ${
                 modality === "text"
-                  ? "bg-white text-[#041A3B]"
-                  : "text-[#CBD5E1] hover:text-white"
+                  ? "bg-primary text-surface-0"
+                  : "text-secondary hover:text-primary"
               }`}
             >
-              <MessageSquare className="h-3.5 w-3.5" />
+              <MessageSquare className="h-4 w-4" />
               Text
             </button>
           </div>
@@ -936,11 +984,12 @@ export default function BystanderPage() {
                 <button
                   key={inc.id}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => setActiveIncidentId(inc.id)}
-                  className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                  className={`min-h-[44px] shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                     isSelected
-                      ? "bg-white text-[#041A3B]"
-                      : "bg-white/10 text-[#CBD5E1] hover:bg-white/20"
+                      ? "border-info-border bg-info-solid text-surface-0"
+                      : "border-border-subtle bg-surface-2 text-secondary hover:text-primary"
                   }`}
                 >
                   #{idx + 1} · {tier}{" "}
@@ -953,10 +1002,10 @@ export default function BystanderPage() {
 
         {/* Deduplicated Existing Response Card */}
         {dedupBanner && (
-          <div className="rounded-3xl bg-white px-5 py-3.5 text-[#041A3B] shadow-2xl">
+          <div className="rounded-2xl border border-severity-green-border bg-white px-4 py-3 text-surface-1 shadow-xl">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#10B981]" />
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-severity-green" />
                 <span className="text-xs font-semibold">
                   Ambulance Already Assigned
                   {dedupBanner.unitId ? ` · Unit ${dedupBanner.unitId}` : ""}
@@ -964,7 +1013,7 @@ export default function BystanderPage() {
                 </span>
               </div>
               {dedupBanner.escalated && (
-                <span className="rounded-full bg-[#DC2626] px-2 py-0.5 text-[10px] font-bold text-white">
+                <span className="rounded-full bg-severity-red px-2.5 py-0.5 text-xs font-bold text-white">
                   Escalated
                 </span>
               )}
@@ -974,10 +1023,10 @@ export default function BystanderPage() {
 
         {/* Floating Pure White Dispatch Status Card */}
         {activeIncident?.status === "DISPATCHED" && (
-          <div className="rounded-3xl bg-white px-5 py-3.5 text-[#041A3B] shadow-2xl">
+          <div className="rounded-2xl border border-severity-green-border bg-white px-4 py-3 text-surface-1 shadow-xl">
             <div className="flex items-center gap-2.5">
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#10B981]" />
-              <span className="text-sm font-semibold">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-severity-green" />
+              <span className="text-sm font-semibold leading-snug">
                 {activeIncident.assigned_ambulance
                   ? `${activeIncident.assigned_ambulance.tier} Unit ${activeIncident.assigned_ambulance.unit_id} dispatched from ${activeIncident.assigned_ambulance.base_name} · ETA ${activeIncident.assigned_ambulance.pickup_eta_mins} mins`
                   : `${activeIncident.ambulance_tier ?? "ALS"} Ambulance En Route${
@@ -988,7 +1037,7 @@ export default function BystanderPage() {
               </span>
             </div>
             {activeIncident.nearest_hospital && (
-              <p className="mt-0.5 pl-5 text-xs text-slate-500">
+              <p className="mt-1 pl-5 text-xs font-medium text-slate-600">
                 Receiving: {activeIncident.nearest_hospital}
               </p>
             )}
@@ -998,80 +1047,162 @@ export default function BystanderPage() {
 
       {/* Centerpiece */}
       {modality === "voice" ? (
-        <main className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center py-8 text-center">
+        <main className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center py-6 text-center">
+          {/* Voice Orb with 4 Clear States */}
           <div className="relative flex items-center justify-center">
-            {isCallActive && (
-              <span className="animate-pulse-ring pointer-events-none absolute h-40 w-40 rounded-full border border-white/40" />
+            {callState === "LISTENING" && (
+              <>
+                <span className="animate-pulse-ring pointer-events-none absolute h-44 w-44 rounded-full border border-info/50" />
+                <span
+                  className="animate-pulse-ring pointer-events-none absolute h-36 w-36 rounded-full border border-info/35"
+                  style={{ animationDelay: "0.6s" }}
+                />
+              </>
             )}
+            {callState === "SPEAKING" && (
+              <span className="animate-pulse-ring pointer-events-none absolute h-40 w-40 rounded-full border border-primary/45" />
+            )}
+
             <button
               type="button"
               onClick={handleOrbTap}
               aria-label={
                 callState === "SPEAKING"
                   ? "Tap to interrupt and speak"
-                  : "Voice status orb"
-              }
-              className={`flex h-32 w-32 items-center justify-center rounded-full transition-all duration-300 ${
-                callState === "SPEAKING"
-                  ? "scale-105 cursor-pointer bg-white text-[#041A3B] shadow-[0_0_55px_rgba(255,255,255,0.4)]"
                   : callState === "LISTENING"
-                  ? "bg-white text-[#041A3B] shadow-[0_0_40px_rgba(255,255,255,0.28)]"
+                  ? "Listening to emergency caller"
                   : callState === "THINKING"
-                  ? "animate-pulse bg-white/95 text-[#041A3B] shadow-[0_0_35px_rgba(225,29,72,0.28)]"
-                  : "bg-white text-[#041A3B] shadow-[0_0_32px_rgba(255,255,255,0.16)]"
+                  ? "Processing emergency triage"
+                  : "Start voice triage"
+              }
+              className={`relative flex h-32 w-32 items-center justify-center rounded-full border transition-all duration-300 ${
+                callState === "SPEAKING"
+                  ? "scale-105 cursor-pointer border-white bg-white text-surface-1 shadow-[0_0_52px_rgba(248,250,252,0.42)]"
+                  : callState === "LISTENING"
+                  ? "border-info-border bg-surface-2 text-info shadow-[0_0_40px_rgba(34,211,238,0.32)]"
+                  : callState === "THINKING"
+                  ? "animate-shimmer border-emergency-border bg-surface-2 text-severity-red shadow-[0_0_32px_rgba(239,68,68,0.28)]"
+                  : "border-border-strong bg-surface-2 text-primary shadow-[0_0_28px_rgba(34,211,238,0.12)] hover:border-info-border"
               }`}
             >
-              {/* Navy acoustic bars + Crimson ECG pulse spike */}
-              <svg
-                viewBox="0 0 80 48"
-                className="h-14 w-20"
-                fill="none"
-                aria-hidden="true"
-              >
-                <rect x="8" y="18" width="4" height="12" rx="2" fill="#041A3B" opacity="0.55" />
-                <rect x="16" y="12" width="4" height="24" rx="2" fill="#041A3B" opacity="0.85" />
-                <rect x="24" y="15" width="4" height="18" rx="2" fill="#041A3B" />
-                <path
-                  d="M31 24h5l3.5-14 4.5 28 4-19 3 5h5"
-                  stroke="#E11D48"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <rect x="60" y="14" width="4" height="20" rx="2" fill="#041A3B" />
-                <rect x="68" y="19" width="4" height="10" rx="2" fill="#041A3B" opacity="0.55" />
-              </svg>
+              {callState === "IDLE" && (
+                <div className="flex flex-col items-center gap-1.5">
+                  <Mic className="h-9 w-9 text-info" />
+                  <span className="font-mono-telemetry text-xs font-bold tracking-wider text-secondary">
+                    108
+                  </span>
+                </div>
+              )}
+
+              {callState === "LISTENING" && (
+                <div
+                  className="flex h-12 items-center justify-center gap-1.5"
+                  aria-hidden="true"
+                >
+                  {[
+                    { h: "h-5", delay: "0s" },
+                    { h: "h-9", delay: "0.15s" },
+                    { h: "h-12", delay: "0.3s" },
+                    { h: "h-8", delay: "0.45s" },
+                    { h: "h-5", delay: "0.6s" },
+                  ].map((bar, i) => (
+                    <span
+                      key={i}
+                      style={{ animationDelay: bar.delay }}
+                      className={`animate-wave-bar w-1.5 rounded-full bg-info ${bar.h}`}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {callState === "THINKING" && (
+                <Loader2 className="h-10 w-10 animate-spin text-severity-red" />
+              )}
+
+              {callState === "SPEAKING" && (
+                <div className="flex flex-col items-center gap-1">
+                  <Volume2 className="h-9 w-9 text-surface-1" />
+                  <div className="flex items-center gap-1" aria-hidden="true">
+                    <span className="animate-wave-bar h-3 w-1 rounded-full bg-severity-red" />
+                    <span
+                      className="animate-wave-bar h-5 w-1 rounded-full bg-severity-red"
+                      style={{ animationDelay: "0.15s" }}
+                    />
+                    <span
+                      className="animate-wave-bar h-3 w-1 rounded-full bg-severity-red"
+                      style={{ animationDelay: "0.3s" }}
+                    />
+                  </div>
+                </div>
+              )}
             </button>
           </div>
 
-          <p className="mt-10 max-w-xs text-base font-medium leading-relaxed text-white">
-            {statusLine || copy.idleStatus}
-          </p>
+          {/* Short State Label in Active Language */}
+          <span
+            className={`mt-5 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+              isIndicLang ? "lang-indic" : "leading-normal"
+            } ${
+              callState === "LISTENING"
+                ? "border-info-border bg-info-soft text-info"
+                : callState === "THINKING"
+                ? "border-emergency-border bg-emergency-soft text-severity-red"
+                : callState === "SPEAKING"
+                ? "border-border-strong bg-white/10 text-primary"
+                : "border-border-subtle bg-surface-2 text-secondary"
+            }`}
+          >
+            {copy.stateLabels[callState]}
+          </span>
+
+          {/* Triage Response / Status Region with aria-live="polite" */}
+          <div aria-live="polite" className="mt-4 w-full max-w-sm">
+            <p
+              className={`text-base font-medium text-primary ${
+                isIndicLang ? "leading-[1.6]" : "leading-relaxed"
+              }`}
+            >
+              {statusLine || copy.idleStatus}
+            </p>
+          </div>
 
           {ttsNotice && (
-            <p className="mt-3 rounded-full bg-white/10 px-3.5 py-1 text-xs text-amber-200">
+            <p className="mt-3 rounded-full border border-severity-amber-border bg-severity-amber-soft px-3.5 py-1 text-xs font-medium text-severity-amber">
               {ttsNotice}
             </p>
           )}
         </main>
       ) : (
-        <main className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col justify-start gap-4 py-6">
+        <main
+          aria-live="polite"
+          className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col justify-start gap-3 py-4"
+        >
           {!activeIncident && followupMessages.length === 0 ? (
             <div className="my-auto text-center">
-              <p className="text-sm text-[#CBD5E1]">{copy.idleStatus}</p>
+              <p
+                className={`text-sm text-secondary ${
+                  isIndicLang ? "leading-[1.6]" : "leading-relaxed"
+                }`}
+              >
+                {copy.idleStatus}
+              </p>
             </div>
           ) : (
             <div className="space-y-3 overflow-y-auto">
               {activeIncident && activeIncident.cautions.length > 0 && (
-                <div className="rounded-3xl bg-white p-5 text-[#041A3B] shadow-lg">
-                  <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#DC2626]">
-                    <ShieldAlert className="h-4 w-4" />
-                    Do Not Do
+                <div className="rounded-2xl border border-severity-red-border bg-white p-4 text-surface-1 shadow-lg">
+                  <div className="mb-2 flex items-center gap-2 text-xs font-bold tracking-wider text-severity-red">
+                    <ShieldAlert className="h-4 w-4 shrink-0" />
+                    DO NOT DO
                   </div>
-                  <ul className="space-y-1.5 text-sm leading-snug">
+                  <ul
+                    className={`space-y-1.5 text-sm ${
+                      isIndicLang ? "leading-[1.6]" : "leading-relaxed"
+                    }`}
+                  >
                     {activeIncident.cautions.map((c, idx) => (
                       <li key={idx} className="flex items-start gap-2">
-                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#DC2626]" />
+                        <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-severity-red" />
                         <span>{c}</span>
                       </li>
                     ))}
@@ -1080,15 +1211,19 @@ export default function BystanderPage() {
               )}
 
               {activeIncident && activeIncident.first_aid_steps.length > 0 && (
-                <div className="rounded-3xl bg-white p-5 text-[#041A3B] shadow-lg">
-                  <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#10B981]">
-                    <Check className="h-4 w-4" />
-                    Do Now
+                <div className="rounded-2xl border border-severity-green-border bg-white p-4 text-surface-1 shadow-lg">
+                  <div className="mb-2 flex items-center gap-2 text-xs font-bold tracking-wider text-[#15803D]">
+                    <Check className="h-4 w-4 shrink-0" />
+                    DO NOW
                   </div>
-                  <ul className="space-y-1.5 text-sm leading-snug">
+                  <ul
+                    className={`space-y-1.5 text-sm ${
+                      isIndicLang ? "leading-[1.6]" : "leading-relaxed"
+                    }`}
+                  >
                     {activeIncident.first_aid_steps.map((step, idx) => (
                       <li key={idx} className="flex items-start gap-2">
-                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#10B981]" />
+                        <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-severity-green" />
                         <span>{step}</span>
                       </li>
                     ))}
@@ -1099,15 +1234,21 @@ export default function BystanderPage() {
               {followupMessages.map((msg, i) => (
                 <div
                   key={i}
-                  className={`rounded-3xl px-4 py-3 text-sm ${
+                  className={`rounded-2xl px-4 py-3 text-sm ${
+                    isIndicLang ? "leading-[1.6]" : "leading-relaxed"
+                  } ${
                     msg.role === "user"
-                      ? "ml-8 bg-white/10 text-white"
-                      : "mr-4 bg-white text-[#041A3B] shadow-md"
+                      ? "ml-8 border border-border-subtle bg-surface-2 text-primary"
+                      : "mr-4 bg-white text-surface-1 shadow-md"
                   }`}
                 >
                   {msg.text}
                 </div>
               ))}
+
+              {textProcessing && (
+                <div className="animate-shimmer h-14 w-full rounded-2xl border border-border-subtle bg-surface-2" />
+              )}
             </div>
           )}
 
@@ -1117,7 +1258,9 @@ export default function BystanderPage() {
                 key={q}
                 type="button"
                 onClick={() => handleTextSubmit(undefined, q)}
-                className="rounded-full bg-white/10 px-3.5 py-1.5 text-xs text-[#CBD5E1] transition hover:bg-white/20 hover:text-white"
+                className={`min-h-[44px] rounded-full border border-border-subtle bg-surface-2 px-3.5 py-2 text-xs font-medium text-secondary transition hover:border-info-border hover:text-primary ${
+                  isIndicLang ? "leading-[1.5]" : "leading-normal"
+                }`}
               >
                 {q}
               </button>
@@ -1126,28 +1269,51 @@ export default function BystanderPage() {
         </main>
       )}
 
-      {/* Bottom Action Bar + Sleek GPS Pill + 2G SMS */}
+      {/* Bottom Action Bar + Non-Truncated Location Chip + 2G SMS */}
       <footer className="relative z-10 mx-auto w-full max-w-md space-y-3 pt-2">
         {modality === "voice" ? (
-          <button
-            type="button"
-            onClick={handleToggleCall}
-            className="flex h-14 w-full items-center justify-between rounded-full bg-[#000000] px-2.5 text-white shadow-2xl transition active:scale-[0.99]"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#041A3B]">
-              {isCallActive ? (
-                <PhoneOff className="h-4 w-4 text-[#DC2626]" />
-              ) : (
-                <HeartPulse className="h-4 w-4" />
-              )}
-            </span>
-            <span className="text-xs font-semibold tracking-widest text-white/80">
-              &gt;&gt;&gt;
-            </span>
-            <span className="pr-3 text-sm font-semibold">
-              {isCallActive ? "End Call" : "Start Emergency Call"}
-            </span>
-          </button>
+          <div className="relative">
+            {!isCallActive && (
+              <span
+                aria-hidden="true"
+                className="animate-pulse-ring pointer-events-none absolute inset-0 rounded-full border-2 border-severity-red/50"
+              />
+            )}
+            <button
+              type="button"
+              onClick={handleToggleCall}
+              className={`relative flex min-h-[64px] w-full items-center justify-between gap-3 rounded-full px-3.5 py-2.5 text-white shadow-[0_12px_36px_rgba(239,68,68,0.35)] transition active:scale-[0.99] ${
+                isCallActive
+                  ? "border border-emergency-border bg-surface-2 hover:bg-surface-0"
+                  : "bg-gradient-to-r from-[#EF4444] to-[#EA580C] hover:brightness-110"
+              }`}
+            >
+              <span
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
+                  isCallActive
+                    ? "bg-severity-red text-white"
+                    : "bg-white text-[#DC2626]"
+                }`}
+              >
+                {isCallActive ? (
+                  <PhoneOff className="h-5 w-5" />
+                ) : (
+                  <HeartPulse className="h-5 w-5" />
+                )}
+              </span>
+
+              <span className="text-base font-bold tracking-tight text-white">
+                {isCallActive ? "End Call" : "Start Emergency Call"}
+              </span>
+
+              <span
+                aria-hidden="true"
+                className="pr-2 text-xs font-bold tracking-widest text-white/85"
+              >
+                &gt;&gt;&gt;
+              </span>
+            </button>
+          </div>
         ) : (
           <form onSubmit={handleTextSubmit} className="flex items-center gap-2">
             <input
@@ -1155,56 +1321,75 @@ export default function BystanderPage() {
               value={textInput}
               onChange={(e) => setTextInput(e.target.value)}
               placeholder={copy.textPlaceholder}
-              className="h-12 flex-1 rounded-full bg-white/10 px-5 text-sm text-white placeholder-[#CBD5E1]/70 outline-none focus:bg-white/15"
+              aria-label="Describe the emergency"
+              className={`min-h-[48px] flex-1 rounded-full border border-border-subtle bg-surface-2 px-4 text-sm text-primary placeholder:text-muted focus:border-info-border focus:outline-none ${
+                isIndicLang ? "leading-[1.5]" : ""
+              }`}
             />
             <button
               type="submit"
+              aria-label="Send emergency message"
               disabled={textProcessing || !textInput.trim()}
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#000000] text-white transition disabled:opacity-50"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-info-solid text-surface-0 transition hover:brightness-110 disabled:opacity-45"
             >
               <Send className="h-4 w-4" />
             </button>
           </form>
         )}
 
-        <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-[#CBD5E1]/90">
+        {/* Separated Location Chip (2-line capable + full title) & 2G SMS Fallback */}
+        <div className="space-y-1.5">
           <button
             type="button"
+            title={fullLocationText}
             onClick={() => {
               setDraftPin(
                 gpsFix ? { lat: gpsFix.lat, lng: gpsFix.lng } : null
               );
               setPinModalOpen(true);
             }}
-            className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-white/[0.07] px-3 py-1 text-left transition hover:bg-white/15"
+            className="flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-2xl border border-border-subtle bg-surface-2/90 px-3.5 py-2 text-left text-xs text-secondary transition hover:border-info-border hover:text-primary"
           >
-            <span className={`h-2 w-2 shrink-0 rounded-full ${gpsPill.dot}`} />
-            <MapPin className="h-3 w-3 shrink-0 opacity-80" />
-            <span className="truncate">
-              {locationName ? `${locationName} · ` : ""}
-              {gpsPill.label}
+            <span className="flex min-w-0 items-start gap-2">
+              <span
+                className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${gpsPill.dot}`}
+              />
+              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-info" />
+              <span className="line-clamp-2 leading-snug break-words">
+                {fullLocationText}
+              </span>
+            </span>
+            <span className="shrink-0 rounded-full border border-border-subtle bg-surface-1 px-2 py-0.5 text-xs font-medium text-info">
+              Pin
             </span>
           </button>
-          <button
-            type="button"
-            onClick={() => setSmsOpen(true)}
-            className="shrink-0 underline decoration-white/30 underline-offset-4 hover:text-white"
-          >
-            2G SMS Fallback
-          </button>
+
+          <div className="flex items-center justify-between gap-3 px-1">
+            <span className="text-xs text-muted">
+              Tamil Nadu 108 Emergency Relay
+            </span>
+            <button
+              type="button"
+              onClick={() => setSmsOpen(true)}
+              className="min-h-[44px] shrink-0 text-xs font-semibold text-info underline decoration-info/40 underline-offset-4 transition hover:text-primary"
+            >
+              2G SMS Fallback
+            </button>
+          </div>
         </div>
       </footer>
 
       {/* Adjust Pin Modal */}
       {pinModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-3xl bg-white p-5 text-[#041A3B] shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl border border-border-subtle bg-surface-1 p-5 text-primary shadow-2xl">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold">Adjust Exact Location</h2>
               <button
                 type="button"
+                aria-label="Close location modal"
                 onClick={() => setPinModalOpen(false)}
-                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-secondary hover:bg-surface-2 hover:text-primary"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1216,18 +1401,20 @@ export default function BystanderPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search Tamil Nadu road, area, or town..."
-                className="h-10 flex-1 rounded-full border border-slate-200 px-3.5 text-xs outline-none focus:border-[#041A3B]"
+                aria-label="Search Tamil Nadu location"
+                className="h-11 flex-1 rounded-full border border-border-subtle bg-surface-2 px-3.5 text-xs text-primary placeholder:text-muted outline-none focus:border-info-border"
               />
               <button
                 type="submit"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#041A3B] text-white"
+                aria-label="Search location"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-info-solid text-surface-0"
               >
                 <Search className="h-4 w-4" />
               </button>
             </form>
 
             {searchResults.length > 0 && (
-              <div className="mt-2 max-h-28 space-y-1 overflow-y-auto rounded-2xl border border-slate-100 bg-slate-50 p-1.5">
+              <div className="mt-2 max-h-28 space-y-1 overflow-y-auto rounded-2xl border border-border-subtle bg-surface-2 p-1.5">
                 {searchResults.map((r, i) => (
                   <button
                     key={i}
@@ -1236,7 +1423,7 @@ export default function BystanderPage() {
                       setDraftPin({ lat: r.lat, lng: r.lng });
                       setSearchResults([]);
                     }}
-                    className="block w-full truncate rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-white"
+                    className="block min-h-[40px] w-full truncate rounded-xl px-2.5 py-1.5 text-left text-xs text-secondary hover:bg-surface-1 hover:text-primary"
                   >
                     {r.label}
                   </button>
@@ -1250,7 +1437,7 @@ export default function BystanderPage() {
                 lng={draftPin?.lng ?? gpsFix?.lng ?? null}
                 onChange={(lat, lng) => setDraftPin({ lat, lng })}
               />
-              <p className="mt-1.5 text-[11px] text-slate-500">
+              <p className="mt-2 text-xs text-muted">
                 Tap anywhere on the map to place the exact emergency pin.
               </p>
             </div>
@@ -1259,7 +1446,7 @@ export default function BystanderPage() {
               type="button"
               onClick={handleConfirmPin}
               disabled={!draftPin}
-              className="mt-3 flex h-11 w-full items-center justify-center rounded-full bg-[#000000] text-xs font-semibold text-white disabled:opacity-40"
+              className="mt-3 flex min-h-[48px] w-full items-center justify-center rounded-full bg-info-solid text-sm font-bold text-surface-0 transition hover:brightness-110 disabled:opacity-40"
             >
               Confirm Location
             </button>
@@ -1269,37 +1456,38 @@ export default function BystanderPage() {
 
       {/* 2G SMS Fallback Modal */}
       {smsOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-3xl bg-white p-6 text-[#041A3B] shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl border border-border-subtle bg-surface-1 p-5 text-primary shadow-2xl">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold">2G SMS Telemetry</h2>
               <button
                 type="button"
+                aria-label="Close SMS modal"
                 onClick={() => setSmsOpen(false)}
-                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-secondary hover:bg-surface-2 hover:text-primary"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="mt-1.5 text-xs text-slate-500">
+            <p className="mt-1.5 text-xs text-muted">
               Compressed 160-char payload for zero-data 2G emergency relay to 108.
             </p>
-            <div className="font-mono-telemetry mt-4 break-all rounded-2xl bg-slate-100 p-3.5 text-xs font-medium text-[#041A3B]">
+            <div className="font-mono-telemetry mt-4 break-all rounded-2xl border border-border-subtle bg-surface-0 p-3.5 text-xs font-medium text-info">
               {smsPayload}
             </div>
             <button
               type="button"
               onClick={handleCopySms}
-              className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#000000] text-xs font-semibold text-white"
+              className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-info-solid text-sm font-bold text-surface-0 transition hover:brightness-110"
             >
               {copiedSms ? (
                 <>
-                  <Check className="h-3.5 w-3.5" />
+                  <Check className="h-4 w-4" />
                   Copied Telemetry
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" />
+                  <Copy className="h-4 w-4" />
                   Copy 160-Char SMS
                 </>
               )}

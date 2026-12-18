@@ -1,16 +1,92 @@
 @import "tailwindcss";
 
 :root {
-  --bg-obsidian: #031024;
-  --bg-navy: #041a3b;
-  --surface-glass: rgba(8, 30, 66, 0.9);
-  --ink-crimson: #e11d48;
-  --ink-emerald: #10b981;
+  /* 3-Level Surface Scale (Mission Control Dark Navy) */
+  --surface-0: #030b17;
+  --surface-1: #071426;
+  --surface-2: #0c1e38;
+  --surface-glass: rgba(7, 20, 38, 0.86);
+  --surface-glass-strong: rgba(12, 30, 56, 0.92);
+
+  /* Borders */
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(148, 163, 184, 0.30);
+
+  /* Text Hierarchy (WCAG AA >= 4.5:1 on all surfaces) */
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  /* Accents */
+  --accent-info: #22d3ee;
+  --accent-info-solid: #06b6d4;
+  --accent-info-soft: rgba(6, 182, 212, 0.15);
+  --accent-info-border: rgba(34, 211, 238, 0.35);
+
+  --accent-emergency: #ef4444;
+  --accent-emergency-end: #ea580c;
+  --accent-emergency-soft: rgba(239, 68, 68, 0.15);
+  --accent-emergency-border: rgba(239, 68, 68, 0.42);
+
+  /* Semantic Severity Scale */
+  --severity-red: #ef4444;
+  --severity-red-soft: rgba(239, 68, 68, 0.15);
+  --severity-red-border: rgba(239, 68, 68, 0.42);
+
+  --severity-amber: #f59e0b;
+  --severity-amber-soft: rgba(245, 158, 11, 0.15);
+  --severity-amber-border: rgba(245, 158, 11, 0.40);
+
+  --severity-green: #22c55e;
+  --severity-green-soft: rgba(34, 197, 94, 0.15);
+  --severity-green-border: rgba(34, 197, 94, 0.40);
+
+  --severity-none: #64748b;
+  --severity-none-soft: rgba(100, 116, 139, 0.15);
+  --severity-none-border: rgba(100, 116, 139, 0.35);
+}
+
+@theme inline {
+  --color-surface-0: var(--surface-0);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-muted: var(--text-muted);
+
+  --color-info: var(--accent-info);
+  --color-info-solid: var(--accent-info-solid);
+  --color-info-soft: var(--accent-info-soft);
+  --color-info-border: var(--accent-info-border);
+
+  --color-emergency: var(--accent-emergency);
+  --color-emergency-end: var(--accent-emergency-end);
+  --color-emergency-soft: var(--accent-emergency-soft);
+  --color-emergency-border: var(--accent-emergency-border);
+
+  --color-severity-red: var(--severity-red);
+  --color-severity-red-soft: var(--severity-red-soft);
+  --color-severity-red-border: var(--severity-red-border);
+
+  --color-severity-amber: var(--severity-amber);
+  --color-severity-amber-soft: var(--severity-amber-soft);
+  --color-severity-amber-border: var(--severity-amber-border);
+
+  --color-severity-green: var(--severity-green);
+  --color-severity-green-soft: var(--severity-green-soft);
+  --color-severity-green-border: var(--severity-green-border);
+
+  --color-severity-none: var(--severity-none);
+  --color-severity-none-soft: var(--severity-none-soft);
+  --color-severity-none-border: var(--severity-none-border);
 }
 
 body {
-  background-color: #031024;
-  color: #ffffff;
+  background-color: var(--surface-0);
+  color: var(--text-primary);
   font-family: "Plus Jakarta Sans", "Noto Sans Tamil", "Noto Sans Devanagari",
     system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -22,31 +98,179 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Leaflet Deep Navy Dark Mode (zero API key OSM tiles) */
+/* Accessible Focus Rings */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-info);
+  outline-offset: 2px;
+}
+
+/* Language-aware line height for Tamil & Hindi scripts */
+.lang-indic {
+  line-height: 1.6;
+}
+
+/* Leaflet Mission Control Dark Theme (OpenStreetMap with dark-navy tile filter) */
 .leaflet-container {
-  background: #031024;
+  background: var(--surface-0);
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
 }
 
 .leaflet-tile-pane {
-  filter: brightness(0.55) invert(1) contrast(2.2) hue-rotate(200deg)
-    saturate(0.35) brightness(0.72);
+  filter: invert(100%) hue-rotate(180deg) brightness(88%) contrast(92%) saturate(75%);
 }
 
+.leaflet-control-zoom {
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+}
+
+.leaflet-control-zoom a {
+  background-color: var(--surface-glass-strong) !important;
+  color: var(--text-primary) !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  width: 34px !important;
+  height: 34px !important;
+  line-height: 34px !important;
+  font-size: 16px !important;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.leaflet-control-zoom a:last-child {
+  border-bottom: none !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: var(--surface-2) !important;
+  color: var(--accent-info) !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(3, 11, 23, 0.82) !important;
+  color: var(--text-muted) !important;
+  border-top-left-radius: 8px;
+  padding: 2px 8px !important;
+  font-size: 11px !important;
+  backdrop-filter: blur(6px);
+}
+
+.leaflet-control-attribution a {
+  color: var(--accent-info) !important;
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: var(--surface-2) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6) !important;
+}
+
+.leaflet-popup-close-button {
+  color: var(--text-secondary) !important;
+}
+
+.leaflet-tooltip {
+  background: var(--surface-2) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5) !important;
+  font-size: 12px !important;
+  padding: 4px 8px !important;
+}
+
+.leaflet-tooltip-top::before {
+  border-top-color: var(--border-strong) !important;
+}
+
+/* Animations */
 @keyframes pulseRing {
   0% {
     transform: scale(0.95);
-    opacity: 0.65;
+    opacity: 0.7;
   }
   70% {
-    transform: scale(1.32);
+    transform: scale(1.36);
     opacity: 0;
   }
   100% {
-    transform: scale(1.32);
+    transform: scale(1.36);
     opacity: 0;
   }
 }
 
 .animate-pulse-ring {
   animation: pulseRing 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes waveBar {
+  0%,
+  100% {
+    transform: scaleY(0.42);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.animate-wave-bar {
+  transform-origin: center;
+  animation: waveBar 0.85s ease-in-out infinite;
+}
+
+@keyframes shimmerSlide {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(148, 163, 184, 0.08) 25%,
+    rgba(34, 211, 238, 0.16) 50%,
+    rgba(148, 163, 184, 0.08) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmerSlide 1.6s linear infinite;
+}
+
+@keyframes scenePulse {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.85;
+  }
+  70% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.jv-scene-pulse {
+  animation: scenePulse 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse,
+  .animate-ping,
+  .animate-spin,
+  .animate-pulse-ring,
+  .animate-wave-bar,
+  .animate-shimmer,
+  .jv-scene-pulse {
+    animation: none !important;
+  }
 }

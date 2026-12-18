@@ -26,7 +26,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-screen bg-[#031024] text-white antialiased">
+      <body className="min-h-screen bg-surface-0 text-primary antialiased">
         {children}
       </body>
     </html>
