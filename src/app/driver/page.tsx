@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
@@ -14,7 +15,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { DriverStatus, Incident } from "@/types/incident";
+import { AssignedAmbulanceInfo, DriverStatus, Incident } from "@/types/incident";
 import { getSupabaseClient } from "@/lib/supabase";
 import { JeevanVoiceBrand } from "@/components/JeevanVoiceBrand";
 import { getSeverityStyle } from "@/components/severityTokens";
@@ -77,40 +78,71 @@ const DRIVER_STATUS_STEPS: {
   status: DriverStatus;
   label: string;
   ctaLabel: string;
+  shortLabel: string;
 }[] = [
   {
-    status: "ACCEPTED",
+    status: "EN_ROUTE",
     label: "Accept & En Route",
     ctaLabel: "Accept Mission & Depart",
+    shortLabel: "EN ROUTE",
   },
   {
-    status: "ARRIVED_SCENE",
+    status: "ARRIVED_ON_SCENE",
     label: "Arrived on Scene",
     ctaLabel: "Confirm Arrived on Scene",
+    shortLabel: "ON SCENE",
   },
   {
     status: "TRANSPORTING",
     label: "Transporting",
     ctaLabel: "Start Transport to Hospital",
+    shortLabel: "TRANSPORT",
   },
   {
     status: "HANDOVER_COMPLETE",
-    label: "Handover Done",
+    label: "Handover Complete",
     ctaLabel: "Complete Trauma Handover",
+    shortLabel: "HANDOVER",
   },
 ];
+
+function normalizeUnitStatus(status?: DriverStatus | null): DriverStatus {
+  if (status === "ACCEPTED") return "EN_ROUTE";
+  if (status === "ARRIVED_SCENE") return "ARRIVED_ON_SCENE";
+  return status ?? "STANDBY";
+}
+
+function getUnitStatusBadgeClasses(status: DriverStatus): string {
+  const s = normalizeUnitStatus(status);
+  if (s === "HANDOVER_COMPLETE")
+    return "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
+  if (s === "TRANSPORTING")
+    return "bg-purple-500/20 text-purple-300 border-purple-500/40";
+  if (s === "ARRIVED_ON_SCENE")
+    return "bg-amber-500/20 text-amber-300 border-amber-500/40";
+  if (s === "EN_ROUTE")
+    return "bg-sky-500/20 text-sky-300 border-sky-500/40";
+  if (s === "DISPATCHED")
+    return "bg-cyan-500/20 text-cyan-300 border-cyan-500/40";
+  return "bg-slate-500/20 text-slate-300 border-slate-500/40";
+}
 
 function getNextDriverStep(
   current: DriverStatus
 ): (typeof DRIVER_STATUS_STEPS)[number] | null {
-  if (current === "STANDBY") return DRIVER_STATUS_STEPS[0];
-  if (current === "ACCEPTED") return DRIVER_STATUS_STEPS[1];
-  if (current === "ARRIVED_SCENE") return DRIVER_STATUS_STEPS[2];
-  if (current === "TRANSPORTING") return DRIVER_STATUS_STEPS[3];
+  const s = normalizeUnitStatus(current);
+  if (s === "STANDBY" || s === "DISPATCHED") return DRIVER_STATUS_STEPS[0];
+  if (s === "EN_ROUTE") return DRIVER_STATUS_STEPS[1];
+  if (s === "ARRIVED_ON_SCENE") return DRIVER_STATUS_STEPS[2];
+  if (s === "TRANSPORTING") return DRIVER_STATUS_STEPS[3];
   return null;
 }
 
-export default function DriverMdtPage() {
+function DriverMdtContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const lockedUnitId = searchParams.get("unit")?.trim() || null;
+
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
   const [autoRead, setAutoRead] = useState(true);
@@ -236,13 +268,50 @@ export default function DriverMdtPage() {
     };
   }, [loadIncidents]);
 
-  // Active mission: prefer DISPATCHED/EN_ROUTE incident, else newest non-resolved incident
-  const activeMission =
-    incidents.find(
-      (i) => i.status === "DISPATCHED" || i.status === "EN_ROUTE"
-    ) ??
-    incidents.find((i) => i.status !== "RESOLVED") ??
-    null;
+  // Active mission: when ?unit= is locked, bind strictly to that unit across active/recent incidents
+  let activeMission: Incident | null = null;
+  let mciUnits: AssignedAmbulanceInfo[] = [];
+  let selectedUnit: AssignedAmbulanceInfo | null = null;
+
+  if (lockedUnitId) {
+    activeMission =
+      incidents.find(
+        (i) =>
+          i.status !== "RESOLVED" &&
+          (i.assigned_units?.some((u) => u.unit_id === lockedUnitId) ||
+            i.assigned_ambulance?.unit_id === lockedUnitId)
+      ) ??
+      incidents.find(
+        (i) =>
+          i.assigned_units?.some((u) => u.unit_id === lockedUnitId) ||
+          i.assigned_ambulance?.unit_id === lockedUnitId
+      ) ??
+      null;
+    if (activeMission) {
+      mciUnits =
+        activeMission.assigned_units && activeMission.assigned_units.length > 0
+          ? activeMission.assigned_units
+          : activeMission.assigned_ambulance
+          ? [activeMission.assigned_ambulance]
+          : [];
+      selectedUnit =
+        mciUnits.find((u) => u.unit_id === lockedUnitId) ?? null;
+    }
+  } else {
+    activeMission =
+      incidents.find(
+        (i) => i.status === "DISPATCHED" || i.status === "EN_ROUTE"
+      ) ??
+      incidents.find((i) => i.status !== "RESOLVED") ??
+      null;
+    mciUnits =
+      activeMission?.assigned_units && activeMission.assigned_units.length > 0
+        ? activeMission.assigned_units
+        : activeMission?.assigned_ambulance
+        ? [activeMission.assigned_ambulance]
+        : [];
+    selectedUnit = mciUnits[selectedUnitIdx] ?? mciUnits[0] ?? null;
+  }
 
   // Trigger 2-tone chime + TTS brief when a dispatched packet arrives or brief updates
   useEffect(() => {
@@ -282,8 +351,9 @@ export default function DriverMdtPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: activeMission.id,
-          driver_status: nextStatus,
+          action: "update_unit_status",
           unit_id: selectedUnit?.unit_id,
+          status: nextStatus,
         }),
       });
       if (res.ok) {
@@ -301,22 +371,15 @@ export default function DriverMdtPage() {
     }
   };
 
-  const mciUnits =
-    activeMission?.assigned_units && activeMission.assigned_units.length > 0
-      ? activeMission.assigned_units
-      : activeMission?.assigned_ambulance
-      ? [activeMission.assigned_ambulance]
-      : [];
-
-  const selectedUnit = mciUnits[selectedUnitIdx] ?? mciUnits[0] ?? null;
-
   const unitId =
+    lockedUnitId ??
     selectedUnit?.unit_id ??
     activeMission?.ambulance_unit_id ??
     "108-TN-STANDBY";
 
-  const currentDriverStatus: DriverStatus =
-    activeMission?.driver_status ?? "STANDBY";
+  const currentDriverStatus: DriverStatus = normalizeUnitStatus(
+    selectedUnit?.driver_status ?? activeMission?.driver_status ?? "STANDBY"
+  );
 
   const nextStep = getNextDriverStep(currentDriverStatus);
 
@@ -340,28 +403,51 @@ export default function DriverMdtPage() {
               108 Driver MDT
             </div>
             <div className="font-mono-telemetry text-xs font-semibold text-info">
-              UNIT {unitId}
+              {lockedUnitId ? `UNIT TERMINAL · ${unitId}` : `UNIT ${unitId}`}
             </div>
           </div>
+          {lockedUnitId && (
+            <button
+              type="button"
+              onClick={() => router.push("/driver")}
+              className="rounded-full border border-border-subtle bg-surface-2 px-3 py-1 text-[11px] font-semibold text-secondary transition hover:border-border-strong hover:text-primary"
+            >
+              Switch Unit
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {mciUnits.length > 1 && (
+          {!lockedUnitId && mciUnits.length > 1 && (
             <div className="flex flex-wrap items-center gap-1 rounded-full border border-border-subtle bg-surface-2 p-1">
-              {mciUnits.map((u, idx) => (
-                <button
-                  key={u.unit_id}
-                  type="button"
-                  onClick={() => setSelectedUnitIdx(idx)}
-                  className={`rounded-full px-2.5 py-1 font-mono-telemetry text-[11px] font-bold transition ${
-                    idx === selectedUnitIdx
-                      ? "bg-info-solid text-surface-0"
-                      : "text-secondary hover:text-primary"
-                  }`}
-                >
-                  #{idx + 1} {u.unit_id.split("-").slice(-2).join("-")}
-                </button>
-              ))}
+              {mciUnits.map((u, idx) => {
+                const uStatus = normalizeUnitStatus(u.driver_status);
+                return (
+                  <button
+                    key={u.unit_id}
+                    type="button"
+                    onClick={() => setSelectedUnitIdx(idx)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono-telemetry text-[11px] font-bold transition ${
+                      idx === selectedUnitIdx
+                        ? "bg-info-solid text-surface-0"
+                        : "text-secondary hover:text-primary"
+                    }`}
+                  >
+                    <span>
+                      #{idx + 1} {u.unit_id.split("-").slice(-2).join("-")}
+                    </span>
+                    <span
+                      className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${
+                        idx === selectedUnitIdx
+                          ? "border-surface-0/30 bg-surface-0/20 text-surface-0"
+                          : getUnitStatusBadgeClasses(uStatus)
+                      }`}
+                    >
+                      {uStatus.replace(/_/g, " ")}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           )}
           <button
@@ -484,11 +570,16 @@ export default function DriverMdtPage() {
                     <p className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold text-primary">
                       <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-info" />
                       <span>
+                        {selectedUnit?.base_name
+                          ? `${selectedUnit.base_name} -> `
+                          : ""}
                         {activeMission.location_name || "Awaiting GPS pin"}
                       </span>
                     </p>
                     <p className="font-mono-telemetry mt-1 text-xs text-secondary">
-                      {activeMission.assigned_ambulance
+                      {selectedUnit
+                        ? `${selectedUnit.pickup_distance_km} km · ${selectedUnit.pickup_eta_mins} min ETA`
+                        : activeMission.assigned_ambulance
                         ? `${activeMission.assigned_ambulance.pickup_distance_km} km · ${activeMission.assigned_ambulance.pickup_eta_mins} min ETA`
                         : "Distance calculating"}
                     </p>
@@ -520,17 +611,33 @@ export default function DriverMdtPage() {
                       </span>
                     </div>
                     <p className="mt-1.5 text-sm font-semibold leading-snug text-primary break-words">
-                      {activeMission.nearest_hospital || "Matching hospital..."}
+                      {selectedUnit?.assigned_hospital_name ||
+                        activeMission.nearest_hospital ||
+                        "Matching hospital..."}
                     </p>
                     <p className="font-mono-telemetry mt-1 text-xs text-severity-green">
-                      {activeMission.recommended_hospital?.distance_km ?? "?"}{" "}
-                      km · {activeMission.eta_minutes ?? "?"} min transfer ETA
+                      {selectedUnit?.transfer_distance_km ??
+                        activeMission.recommended_hospital?.distance_km ??
+                        "?"}{" "}
+                      km ·{" "}
+                      {selectedUnit?.transfer_eta_mins ??
+                        activeMission.eta_minutes ??
+                        "?"}{" "}
+                      min transfer ETA
                     </p>
                   </div>
-                  {activeMission.hospital_lat !== null &&
-                    activeMission.hospital_lng !== null && (
+                  {(selectedUnit?.assigned_hospital_lat ??
+                    activeMission.hospital_lat) !== null &&
+                    (selectedUnit?.assigned_hospital_lng ??
+                      activeMission.hospital_lng) !== null && (
                       <a
-                        href={`https://www.google.com/maps/dir/?api=1&destination=${activeMission.hospital_lat},${activeMission.hospital_lng}`}
+                        href={`https://www.google.com/maps/dir/?api=1&destination=${
+                          selectedUnit?.assigned_hospital_lat ??
+                          activeMission.hospital_lat
+                        },${
+                          selectedUnit?.assigned_hospital_lng ??
+                          activeMission.hospital_lng
+                        }`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="mt-3 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-severity-green px-4 py-2 text-xs font-bold text-surface-0 transition hover:brightness-110"
@@ -609,10 +716,27 @@ export default function DriverMdtPage() {
 
           {/* Right Embedded Live Route Map */}
           <main className="h-[340px] w-full lg:h-full lg:flex-1">
-            <DispatchMap selectedIncident={activeMission} />
+            <DispatchMap
+              selectedIncident={activeMission}
+              focusedUnitId={selectedUnit?.unit_id ?? null}
+            />
           </main>
         </div>
       )}
     </div>
+  );
+}
+
+export default function DriverMdtPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-surface-0 text-xs text-secondary">
+          Loading 108 Driver MDT...
+        </div>
+      }
+    >
+      <DriverMdtContent />
+    </Suspense>
   );
 }

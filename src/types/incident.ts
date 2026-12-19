@@ -13,10 +13,28 @@ export type TtsStatus = "ok" | "cached" | "rate_limited" | "failed";
 export type ErStatus = "AVAILABLE" | "LIMITED" | "DIVERT";
 export type DriverStatus =
   | "STANDBY"
+  | "DISPATCHED"
+  | "EN_ROUTE"
+  | "ARRIVED_ON_SCENE"
   | "ACCEPTED"
   | "ARRIVED_SCENE"
   | "TRANSPORTING"
   | "HANDOVER_COMPLETE";
+
+export interface UnitTimelineEntry {
+  status: DriverStatus;
+  timestamp: string;
+  note: string;
+}
+
+export interface UnitStatusTimestamps {
+  dispatched_at?: string;
+  en_route_at?: string;
+  arrived_at?: string;
+  transporting_at?: string;
+  handover_at?: string;
+  updated_at: string;
+}
 
 export type CapabilityTag =
   | "trauma_l1"
@@ -106,6 +124,14 @@ export interface AssignedAmbulanceInfo {
   pickup_eta_mins: number;
   assigned_hospital_id?: string | null;
   assigned_hospital_name?: string | null;
+  assigned_hospital_lat?: number | null;
+  assigned_hospital_lng?: number | null;
+  transfer_distance_km?: number | null;
+  transfer_eta_mins?: number | null;
+  driver_status?: DriverStatus;
+  transmitted_at?: string | null;
+  status_timestamps?: UnitStatusTimestamps;
+  unit_timeline?: UnitTimelineEntry[];
 }
 
 export interface HospitalMatchResult {
@@ -230,6 +256,8 @@ export interface Incident {
   witness_reports?: WitnessReport[];
   escalation_notes?: string[];
   status: IncidentStatus;
+  status_summary?: string;
+  unit_audit_log?: string[];
   driver_status?: DriverStatus;
   driver_brief_text?: string | null;
   dispatched_at?: string | null;

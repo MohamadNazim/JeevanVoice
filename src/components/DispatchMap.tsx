@@ -4,13 +4,23 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { LocateFixed, Layers } from "lucide-react";
-import { HospitalRecord, Incident } from "@/types/incident";
+import { DriverStatus, HospitalRecord, Incident } from "@/types/incident";
 import { MAP_INITIAL_VIEW, TN_VERIFIED_HOSPITALS } from "@/lib/hospitals";
 import { getErStatusStyle, getSeverityStyle } from "@/components/severityTokens";
 
 interface DispatchMapProps {
   selectedIncident: Incident | null;
   hospitals?: HospitalRecord[];
+  focusedUnitId?: string | null;
+}
+
+function getUnitColorHex(status?: DriverStatus | null): string {
+  if (status === "HANDOVER_COMPLETE") return "#10B981";
+  if (status === "TRANSPORTING") return "#A855F7";
+  if (status === "ARRIVED_ON_SCENE" || status === "ARRIVED_SCENE") return "#F59E0B";
+  if (status === "EN_ROUTE" || status === "ACCEPTED" || status === "DISPATCHED")
+    return "#38BDF8";
+  return "#94A3B8";
 }
 
 // Tamil Nadu bounding box (southwest Kanyakumari to northeast Tiruvallur/Chennai)
@@ -53,13 +63,13 @@ function createClusterDivIcon(count: number, hasDivert: boolean): L.DivIcon {
   });
 }
 
-function createAmbulanceDivIcon(): L.DivIcon {
+function createAmbulanceDivIcon(colorHex = "#22D3EE"): L.DivIcon {
   return L.divIcon({
     className: "jv-ambulance-marker",
     iconSize: [32, 32],
     iconAnchor: [16, 16],
-    html: `<div style="width:32px;height:32px;border-radius:10px;background:#071426;border:2px solid #22D3EE;box-shadow:0 0 14px rgba(34,211,238,0.45);display:flex;align-items:center;justify-content:center;">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    html: `<div style="width:32px;height:32px;border-radius:10px;background:#071426;border:2px solid ${colorHex};box-shadow:0 0 14px ${colorHex}66;display:flex;align-items:center;justify-content:center;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${colorHex}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M10 17h4V5H2v12h3"/>
         <path d="M14 9h4l4 4v4h-3"/>
         <circle cx="7" cy="17" r="2"/>
@@ -97,6 +107,7 @@ function buildHospitalPopupHtml(h: HospitalRecord): string {
 export default function DispatchMap({
   selectedIncident,
   hospitals,
+  focusedUnitId,
 }: DispatchMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -293,14 +304,40 @@ export default function DispatchMap({
 
     const incLat = selectedIncident.latitude;
     const incLng = selectedIncident.longitude;
-    const hospLat = selectedIncident.hospital_lat;
-    const hospLng = selectedIncident.hospital_lng;
     const amb = selectedIncident.assigned_ambulance;
     const accuracy = selectedIncident.accuracy ?? 0;
 
+    const allUnits =
+      selectedIncident.assigned_units && selectedIncident.assigned_units.length > 0
+        ? selectedIncident.assigned_units
+        : amb
+        ? [amb]
+        : [];
+
+    const unitsToRender = focusedUnitId
+      ? allUnits.filter((u) => u.unit_id === focusedUnitId)
+      : allUnits;
+    const effectiveUnits =
+      unitsToRender.length > 0 ? unitsToRender : allUnits.slice(0, 1);
+    const primaryUnit = effectiveUnits[0] ?? amb ?? null;
+
+    const hospLat =
+      (focusedUnitId ? primaryUnit?.assigned_hospital_lat : undefined) ??
+      selectedIncident.hospital_lat;
+    const hospLng =
+      (focusedUnitId ? primaryUnit?.assigned_hospital_lng : undefined) ??
+      selectedIncident.hospital_lng;
+    const hospName =
+      (focusedUnitId ? primaryUnit?.assigned_hospital_name : undefined) ??
+      selectedIncident.nearest_hospital;
+
+    const unitSig = effectiveUnits
+      .map((u) => `${u.unit_id}:${u.driver_status ?? "STANDBY"}`)
+      .join(",");
+
     const routeKey = `${selectedIncident.id}:${incLat.toFixed(5)}:${incLng.toFixed(
       5
-    )}:${hospLat.toFixed(5)}:${hospLng.toFixed(5)}:${amb?.unit_id ?? "none"}:${Math.round(
+    )}:${hospLat.toFixed(5)}:${hospLng.toFixed(5)}:${focusedUnitId ?? "all"}:${unitSig}:${Math.round(
       accuracy
     )}:${selectedIncident.severity}`;
 
@@ -322,28 +359,29 @@ export default function DispatchMap({
       }).addTo(group);
     }
 
-    // Marker 1: Lead Ambulance + any additional MCI units
-    const allUnits =
-      selectedIncident.assigned_units && selectedIncident.assigned_units.length > 0
-        ? selectedIncident.assigned_units
-        : amb
-        ? [amb]
-        : [];
-
-    allUnits.forEach((unit, uIdx) => {
+    // Marker 1: Lead / Focused Ambulance + additional MCI units (when not focused)
+    effectiveUnits.forEach((unit, uIdx) => {
+      const unitHex = getUnitColorHex(unit.driver_status);
+      const unitStatusLabel = (unit.driver_status ?? "STANDBY").replace(/_/g, " ");
       const ambMarker = L.marker([unit.latitude, unit.longitude], {
-        icon: createAmbulanceDivIcon(),
+        icon: createAmbulanceDivIcon(unitHex),
         zIndexOffset: 500 - uIdx,
       });
       ambMarker.bindTooltip(
-        `#${uIdx + 1} ${unit.unit_id} (${unit.tier}) · ${unit.base_name}`,
+        `${unit.unit_id} · ${unit.tier} · ${unitStatusLabel} · ${unit.pickup_eta_mins}m ETA`,
         { direction: "top" }
       );
       ambMarker.bindPopup(
         `<div style="font-family:'Plus Jakarta Sans',sans-serif;">
-          <div style="font-weight:700;font-size:13px;color:#22D3EE;">#${uIdx + 1} ${unit.unit_id} (${unit.tier})</div>
-          <div style="font-size:12px;color:#CBD5E1;">${unit.base_name}</div>
+          <div style="font-weight:700;font-size:13px;color:${unitHex};">#${uIdx + 1} ${unit.unit_id} (${unit.tier})</div>
+          <div style="font-size:11px;color:#94A3B8;font-weight:700;">Status: ${unitStatusLabel}</div>
+          <div style="font-size:12px;color:#CBD5E1;margin-top:2px;">${unit.base_name}</div>
           <div style="font-size:12px;color:#F8FAFC;margin-top:4px;">Pickup: ${unit.pickup_distance_km} km · ${unit.pickup_eta_mins} min</div>
+          ${
+            unit.assigned_hospital_name
+              ? `<div style="font-size:11px;color:#10B981;margin-top:3px;">Hospital: ${unit.assigned_hospital_name}</div>`
+              : ""
+          }
         </div>`
       );
       ambMarker.addTo(group);
@@ -354,7 +392,23 @@ export default function DispatchMap({
             [unit.latitude, unit.longitude],
             [incLat, incLng],
           ],
-          { color: "#38BDF8", weight: 2, dashArray: "6,6", opacity: 0.65 }
+          { color: unitHex, weight: 2, dashArray: "6,6", opacity: 0.7 }
+        ).addTo(group);
+      }
+
+      if (
+        !focusedUnitId &&
+        unit.assigned_hospital_lat != null &&
+        unit.assigned_hospital_lng != null &&
+        (Math.abs(unit.assigned_hospital_lat - hospLat) > 0.001 ||
+          Math.abs(unit.assigned_hospital_lng - hospLng) > 0.001)
+      ) {
+        L.polyline(
+          [
+            [incLat, incLng],
+            [unit.assigned_hospital_lat, unit.assigned_hospital_lng],
+          ],
+          { color: "#34D399", weight: 2.5, dashArray: "5,5", opacity: 0.7 }
         ).addTo(group);
       }
     });
@@ -412,7 +466,6 @@ export default function DispatchMap({
     hospMarker.bindPopup(buildHospitalPopupHtml(targetHospitalRecord));
     hospMarker.addTo(group);
 
-    const hospName = selectedIncident.nearest_hospital;
     const provenance =
       selectedIncident.recommended_hospital?.capability_source === "verified_taei"
         ? "Verified TAEI"
@@ -420,8 +473,14 @@ export default function DispatchMap({
           "verified_registry"
         ? "Verified Registry"
         : "OSM Unverified";
-    const fallbackEta = selectedIncident.eta_minutes ?? 10;
-    const fallbackDist = selectedIncident.recommended_hospital?.distance_km ?? 0;
+    const fallbackEta =
+      (focusedUnitId ? primaryUnit?.transfer_eta_mins : undefined) ??
+      selectedIncident.eta_minutes ??
+      10;
+    const fallbackDist =
+      (focusedUnitId ? primaryUnit?.transfer_distance_km : undefined) ??
+      selectedIncident.recommended_hospital?.distance_km ??
+      0;
     const stabName = selectedIncident.stabilization_hospital?.shortName ?? null;
 
     let cancelled = false;
@@ -469,18 +528,18 @@ export default function DispatchMap({
         [hospLat, hospLng],
       ];
 
-      // Leg 1: Ambulance Base -> Scene (dashed cyan)
-      if (amb) {
-        boundsPoints.push([amb.latitude, amb.longitude]);
+      // Leg 1: Primary / Focused Ambulance Base -> Scene (dashed cyan)
+      if (primaryUnit) {
+        boundsPoints.push([primaryUnit.latitude, primaryUnit.longitude]);
         const leg1 = await fetchOsrmLine(
-          amb.latitude,
-          amb.longitude,
+          primaryUnit.latitude,
+          primaryUnit.longitude,
           incLat,
           incLng
         );
         if (cancelled) return;
         const leg1Coords = leg1?.coords ?? [
-          [amb.latitude, amb.longitude],
+          [primaryUnit.latitude, primaryUnit.longitude],
           [incLat, incLng],
         ];
         L.polyline(leg1Coords, {
@@ -514,9 +573,9 @@ export default function DispatchMap({
         provenance,
         etaMinutes: leg2?.durationMin ?? fallbackEta,
         distanceKm: leg2?.distKm ?? fallbackDist,
-        pickupUnitId: amb?.unit_id ?? null,
-        pickupBase: amb?.base_name ?? null,
-        pickupEta: amb?.pickup_eta_mins ?? null,
+        pickupUnitId: primaryUnit?.unit_id ?? null,
+        pickupBase: primaryUnit?.base_name ?? null,
+        pickupEta: primaryUnit?.pickup_eta_mins ?? null,
         stabilizationName: stabName,
       });
     };
@@ -526,7 +585,7 @@ export default function DispatchMap({
     return () => {
       cancelled = true;
     };
-  }, [selectedIncident]);
+  }, [selectedIncident, focusedUnitId]);
 
   return (
     <div className="relative h-full w-full bg-surface-0">

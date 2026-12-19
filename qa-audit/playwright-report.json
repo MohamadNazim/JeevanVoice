@@ -1,0 +1,396 @@
+{
+  "config": {
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\projects\\JeevanVoice\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "--config=qa-audit/playwright.config.ts"
+    ],
+    "configFile": "C:\\projects\\JeevanVoice\\qa-audit\\playwright.config.ts",
+    "rootDir": "C:/projects/JeevanVoice/qa-audit",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "C:/projects/JeevanVoice/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "C:/projects/JeevanVoice/qa-audit",
+        "testIgnore": [],
+        "testMatch": [
+          "jeevanvoice.e2e.spec.ts"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\projects\\JeevanVoice\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "chromium",
+        "testDir": "C:\\projects\\JeevanVoice\\qa-audit",
+        "snapshotDir": "C:\\projects\\JeevanVoice\\qa-audit",
+        "testIgnore": [],
+        "testMatch": [
+          "jeevanvoice.e2e.spec.ts"
+        ],
+        "timeout": 120000,
+        "use": {
+          "baseURL": "http://localhost:3000",
+          "trace": "retain-on-failure",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.8195.19 Safari/537.36",
+          "viewport": {
+            "width": 1280,
+            "height": 720
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "chromium",
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          }
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "webServer": [],
+        "__projectId": "chromium"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "playwright-report.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.66.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "jeevanvoice.e2e.spec.ts",
+      "file": "jeevanvoice.e2e.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "JeevanVoice Forensic 5-Persona QA Audit",
+          "file": "jeevanvoice.e2e.spec.ts",
+          "line": 114,
+          "column": 15,
+          "specs": [
+            {
+              "title": "Persona 1: Panicked Tamil Highway Witness (Bystander-First + Calm Guidance + Barge-In)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\projects\\JeevanVoice\\qa-audit\\jeevanvoice.e2e.spec.ts",
+                        "line": 114,
+                        "column": 15
+                      }
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 18802,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-19T08:05:32.750Z",
+                      "annotations": [
+                        {
+                          "type": "serial",
+                          "location": {
+                            "file": "C:\\projects\\JeevanVoice\\qa-audit\\jeevanvoice.e2e.spec.ts",
+                            "line": 114,
+                            "column": 15
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "dec52a9ac6837e1e636c-790a379211d9e27ddb4a",
+              "file": "jeevanvoice.e2e.spec.ts",
+              "line": 139,
+              "column": 3
+            },
+            {
+              "title": "Persona 2: Second Bystander at Same Crash (Cross-Caller Dedup + Smart Escalation)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\projects\\JeevanVoice\\qa-audit\\jeevanvoice.e2e.spec.ts",
+                        "line": 114,
+                        "column": 15
+                      }
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 14457,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-19T08:05:51.861Z",
+                      "annotations": [
+                        {
+                          "type": "serial",
+                          "location": {
+                            "file": "C:\\projects\\JeevanVoice\\qa-audit\\jeevanvoice.e2e.spec.ts",
+                            "line": 114,
+                            "column": 15
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "dec52a9ac6837e1e636c-8ce8a9180bc13b9e29c3",
+              "file": "jeevanvoice.e2e.spec.ts",
+              "line": 337,
+              "column": 3
+            },
+            {
+              "title": "Persona 3: 108 Emergency Dispatcher (Cognu AI Console + Audit + Hospital Divert)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\projects\\JeevanVoice\\qa-audit\\jeevanvoice.e2e.spec.ts",
+                        "line": 114,
+                        "column": 15
+                      }
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 11944,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-19T08:06:06.327Z",
+                      "annotations": [
+                        {
+                          "type": "serial",
+                          "location": {
+                            "file": "C:\\projects\\JeevanVoice\\qa-audit\\jeevanvoice.e2e.spec.ts",
+                            "line": 114,
+                            "column": 15
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "dec52a9ac6837e1e636c-02c259c6c758c3145128",
+              "file": "jeevanvoice.e2e.spec.ts",
+              "line": 475,
+              "column": 3
+            },
+            {
+              "title": "Persona 4: 108 Ambulance Driver / EMT (Real-Time MDT + Two-Leg Nav + Unit Release)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\projects\\JeevanVoice\\qa-audit\\jeevanvoice.e2e.spec.ts",
+                        "line": 114,
+                        "column": 15
+                      }
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 12898,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-19T08:06:18.282Z",
+                      "annotations": [
+                        {
+                          "type": "serial",
+                          "location": {
+                            "file": "C:\\projects\\JeevanVoice\\qa-audit\\jeevanvoice.e2e.spec.ts",
+                            "line": 114,
+                            "column": 15
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "dec52a9ac6837e1e636c-8ae0a09b214ba9c95c82",
+              "file": "jeevanvoice.e2e.spec.ts",
+              "line": 613,
+              "column": 3
+            },
+            {
+              "title": "Persona 5: Mobile Rural User (390x844 + Hindi + 2G SMS + Cross-District + Adversarial)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\projects\\JeevanVoice\\qa-audit\\jeevanvoice.e2e.spec.ts",
+                        "line": 114,
+                        "column": 15
+                      }
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 49630,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-19T08:06:31.195Z",
+                      "annotations": [
+                        {
+                          "type": "serial",
+                          "location": {
+                            "file": "C:\\projects\\JeevanVoice\\qa-audit\\jeevanvoice.e2e.spec.ts",
+                            "line": 114,
+                            "column": 15
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "dec52a9ac6837e1e636c-6e7549f47c8bdcedbbaf",
+              "file": "jeevanvoice.e2e.spec.ts",
+              "line": 718,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-19T08:05:31.983Z",
+    "duration": 110093.217,
+    "expected": 5,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

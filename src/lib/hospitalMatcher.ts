@@ -439,15 +439,34 @@ export async function matchHospitalForIncident(params: {
       ? [chosenHospital]
       : [];
 
+  const nowIso = new Date().toISOString();
   const assigned_units = ambResult.assigned_units.map((u, idx) => {
     const dest =
       hospitalsForSplit.length > 0
         ? hospitalsForSplit[idx % hospitalsForSplit.length]
         : null;
+    const transferDist = dest
+      ? Number(haversineKm(lat, lng, dest.lat, dest.lng).toFixed(1))
+      : null;
+    const transferEta = dest ? dest.eta_minutes : null;
     return {
       ...u,
       assigned_hospital_id: dest?.id ?? null,
       assigned_hospital_name: dest?.shortName ?? null,
+      assigned_hospital_lat: dest?.lat ?? null,
+      assigned_hospital_lng: dest?.lng ?? null,
+      transfer_distance_km: transferDist,
+      transfer_eta_mins: transferEta,
+      driver_status: "STANDBY" as const,
+      transmitted_at: null,
+      status_timestamps: { updated_at: nowIso },
+      unit_timeline: [
+        {
+          status: "STANDBY" as const,
+          timestamp: nowIso,
+          note: `${u.unit_id} assigned on standby from ${u.base_name}`,
+        },
+      ],
     };
   });
 

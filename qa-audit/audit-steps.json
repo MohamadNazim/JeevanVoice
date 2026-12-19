@@ -1,0 +1,192 @@
+[
+  {
+    "testId": "P1-01",
+    "persona": "Persona 1",
+    "step": "Landing / & /live defaults to Bystander + chronological nav + clean header",
+    "expected": "Bystander active, order Bystander|108 Dispatch|Driver MDT, Split Demo visible, 0 telemetry, logo >=36px",
+    "actual": "pressed=true, nav=Bystander|108 Dispatch|Driver MDT, split=true, rawTelemetry=false, logoW=54px",
+    "latencyMs": 2082,
+    "httpStatus": "200",
+    "status": "PASS"
+  },
+  {
+    "testId": "P1-02",
+    "persona": "Persona 1",
+    "step": "POST /api/voice-turn Tamil severe head injury + bleeding",
+    "expected": "HTTP 200, RED/ALS, Tamil spoken_response, >=3 guidance_steps, audio or clean fallback",
+    "actual": "HTTP 200, sev=RED, tier=ALS, tamil=true, steps=4, tts=ok, unit=108-TN-CGL-ALS-04",
+    "latencyMs": 12316,
+    "httpStatus": "200",
+    "status": "PASS"
+  },
+  {
+    "testId": "P1-03",
+    "persona": "Persona 1",
+    "step": "Live Guidance card visible beneath Voice Orb",
+    "expected": "Live Guidance card with Step 1 rendered",
+    "actual": "visible=true",
+    "latencyMs": 800,
+    "httpStatus": "UI",
+    "status": "PASS"
+  },
+  {
+    "testId": "P1-04",
+    "persona": "Persona 1",
+    "step": "Barge-In & Zero Console/Page/HTTP Errors",
+    "expected": "0 uncaught errors after orb interrupt",
+    "actual": "0 diagnostic errors",
+    "latencyMs": 400,
+    "httpStatus": "UI",
+    "status": "PASS"
+  },
+  {
+    "testId": "P2-01",
+    "persona": "Persona 2",
+    "step": "Caller B 250m away triggers cross-caller dedup",
+    "expected": "deduplicated=true, reporter_count>=2, unit=108-TN-CGL-ALS-04, spoken mentions ambulance on the way, guidance_steps>=3, banner visible",
+    "actual": "dedup=true, count=2, unit=108-TN-CGL-ALS-04, banner=true, steps=4",
+    "latencyMs": 3955,
+    "httpStatus": "200",
+    "status": "PASS"
+  },
+  {
+    "testId": "P2-02",
+    "persona": "Persona 2",
+    "step": "BLS -> ALS Smart Escalation when 2nd caller reports stopped breathing",
+    "expected": "Base=BLS, Escalation=deduplicated:true, escalated:true, severity:RED, tier:ALS",
+    "actual": "baseTier=BLS, dedup=true, escalated=true, sev=RED, tier=ALS",
+    "latencyMs": 3653,
+    "httpStatus": "200",
+    "status": "PASS"
+  },
+  {
+    "testId": "P2-03",
+    "persona": "Persona 2",
+    "step": "New Caller button resets session cleanly",
+    "expected": "Session banners cleared",
+    "actual": "bannerCleared=true, errors=0",
+    "latencyMs": 300,
+    "httpStatus": "UI",
+    "status": "PASS"
+  },
+  {
+    "testId": "P3-01",
+    "persona": "Persona 3",
+    "step": "/dispatch Cognu AI Console, Telemetry Strip, Anatomy Map & Differentiated Cards",
+    "expected": "Telemetry strip visible, TraumaAnatomyMap active crimson hotspots > 0, Transmit & Voice Brief visible",
+    "actual": "strip=true, anatomy=true, hotspots=8, transmit=true, voiceBrief=true",
+    "latencyMs": 2185,
+    "httpStatus": "200",
+    "status": "PASS"
+  },
+  {
+    "testId": "P3-02",
+    "persona": "Persona 3",
+    "step": "Why This Match?, View JSON Audit & Simulate Hospital Divert",
+    "expected": "Audit & JSON drawers render, Hospital Divert PATCH returns 200",
+    "actual": "audit=true, json=true, divertHTTP=200",
+    "latencyMs": 500,
+    "httpStatus": "200",
+    "status": "PASS"
+  },
+  {
+    "testId": "P3-03",
+    "persona": "Persona 3",
+    "step": "Split Demo on /live renders Bystander + Dispatch side-by-side",
+    "expected": "2 iframes visible, 0 diagnostic errors",
+    "actual": "iframes=2, errors=0",
+    "latencyMs": 1200,
+    "httpStatus": "200",
+    "status": "PASS"
+  },
+  {
+    "testId": "P4-01",
+    "persona": "Persona 4",
+    "step": "Real-time /driver MDT sync + Google Maps links + Equipment Checklist",
+    "expected": "Transmit HTTP 200, /driver renders instruction, valid Google Maps URL, equipment checklist",
+    "actual": "txHTTP=200, mapsUrl=https://www.google.com/maps/dir/?api=1&destination=12.9249,80.1, checklist=true",
+    "latencyMs": 1000,
+    "httpStatus": "200",
+    "status": "PASS"
+  },
+  {
+    "testId": "P4-02",
+    "persona": "Persona 4",
+    "step": "Driver 4-step status lifecycle -> HANDOVER COMPLETE releases unit",
+    "expected": "All 4 PATCH /api/incidents calls return HTTP 200, 0 diagnostic errors",
+    "actual": "allStages200=true, errors=0",
+    "latencyMs": 1200,
+    "httpStatus": "200",
+    "status": "PASS"
+  },
+  {
+    "testId": "P5-01",
+    "persona": "Persona 5",
+    "step": "Mobile 390x844 /live hides Split Demo & zero horizontal overflow",
+    "expected": "Split Demo hidden, scrollWidth <= innerWidth + 2",
+    "actual": "splitHidden=true, noOverflow=true",
+    "latencyMs": 800,
+    "httpStatus": "200",
+    "status": "PASS"
+  },
+  {
+    "testId": "P5-02",
+    "persona": "Persona 5",
+    "step": "Mobile Hindi + 2G SMS Fallback payload contains real Madurai coords",
+    "expected": "JV108|9.9252,... <= 160 chars",
+    "actual": "JV108|9.9252,78.1198|RED|V:1|TRAUMA|ALS (39 chars)",
+    "latencyMs": 300,
+    "httpStatus": "UI",
+    "status": "PASS"
+  },
+  {
+    "testId": "P5-03",
+    "persona": "Persona 5",
+    "step": "Cross-District Madurai Hindi Triage -> Madurai Unit & Madurai Hospital",
+    "expected": "district=Madurai for both unit and hospital",
+    "actual": "unit=108-TN-MDU-ALS-01 (Madurai), hosp=Govt Rajaji Madurai (Madurai)",
+    "latencyMs": 10785,
+    "httpStatus": "200",
+    "status": "PASS"
+  },
+  {
+    "testId": "P5-04a",
+    "persona": "Persona 5",
+    "step": "Adversarial: Empty/whitespace input returns clean 400 (no 500)",
+    "expected": "HTTP 400 structured error",
+    "actual": "HTTP 400",
+    "latencyMs": 50,
+    "httpStatus": "400",
+    "status": "PASS"
+  },
+  {
+    "testId": "P5-04b",
+    "persona": "Persona 5",
+    "step": "Adversarial: Gibberish text handled gracefully without 500 or fake ALS dispatch",
+    "expected": "HTTP 200, no ALS dispatch",
+    "actual": "HTTP 200, intent=GREETING_OR_UNCLEAR, tier=NONE",
+    "latencyMs": 1388,
+    "httpStatus": "200",
+    "status": "PASS"
+  },
+  {
+    "testId": "P5-04c",
+    "persona": "Persona 5",
+    "step": "Adversarial: Non-emergency prank ('order me a pizza') does NOT dispatch ALS",
+    "expected": "No incident created or no ALS dispatch",
+    "actual": "HTTP 200, intent=GREETING_OR_UNCLEAR, incident=false, tier=NONE",
+    "latencyMs": 1260,
+    "httpStatus": "200",
+    "status": "PASS"
+  },
+  {
+    "testId": "P5-04d",
+    "persona": "Persona 5",
+    "step": "Adversarial: Rapid double-submission (2 concurrent POSTs) avoids duplicate unit race",
+    "expected": "Either deduplicated or 2 distinct units assigned",
+    "actual": "dedup1=false, dedup2=false, u1=108-TN-TNJ-ALS-01, u2=108-TN-TRY-ALS-01",
+    "latencyMs": 24211,
+    "httpStatus": "200/200",
+    "status": "PASS"
+  }
+]

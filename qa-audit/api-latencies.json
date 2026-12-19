@@ -1,0 +1,237 @@
+[
+  {
+    "endpoint": "/api/geocode",
+    "status": 200,
+    "ms": 10
+  },
+  {
+    "endpoint": "/api/geocode",
+    "status": 200,
+    "ms": 5
+  },
+  {
+    "endpoint": "/api/voice-turn",
+    "status": 200,
+    "ms": 11937
+  },
+  {
+    "endpoint": "/api/geocode",
+    "status": 200,
+    "ms": 13
+  },
+  {
+    "endpoint": "/api/voice-turn",
+    "status": 200,
+    "ms": 3813
+  },
+  {
+    "endpoint": "/api/hospitals",
+    "status": 200,
+    "ms": 1
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 305
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 577
+  },
+  {
+    "endpoint": "/api/hospitals",
+    "status": 200,
+    "ms": 57
+  },
+  {
+    "endpoint": "/api/hospitals",
+    "status": 200,
+    "ms": 35
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 250
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 2028
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 122
+  },
+  {
+    "endpoint": "/api/hospitals",
+    "status": 200,
+    "ms": 1
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 230
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 295
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 267
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 207
+  },
+  {
+    "endpoint": "/api/hospitals",
+    "status": 200,
+    "ms": 54
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 350
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 235
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 703
+  },
+  {
+    "endpoint": "/api/tts",
+    "status": 200,
+    "ms": 66
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 363
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 341
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 455
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 184
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 524
+  },
+  {
+    "endpoint": "/api/hospitals",
+    "status": 200,
+    "ms": 7
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 225
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 243
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 644
+  },
+  {
+    "endpoint": "/api/hospitals",
+    "status": 200,
+    "ms": 14
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 89
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 273
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 505
+  },
+  {
+    "endpoint": "/api/hospitals",
+    "status": 200,
+    "ms": 10
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 376
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 251
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 511
+  },
+  {
+    "endpoint": "/api/hospitals",
+    "status": 200,
+    "ms": 11
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 104
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 285
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 293
+  },
+  {
+    "endpoint": "/api/incidents",
+    "status": 200,
+    "ms": 336
+  },
+  {
+    "endpoint": "/api/geocode",
+    "status": 200,
+    "ms": 11
+  },
+  {
+    "endpoint": "/api/geocode",
+    "status": 200,
+    "ms": 10
+  }
+]

@@ -12,6 +12,7 @@ import {
   ChevronUp,
   Clock,
   Code2,
+  ExternalLink,
   MapPin,
   Mic,
   Play,
@@ -20,7 +21,7 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import { HospitalRecord, Incident } from "@/types/incident";
+import { DriverStatus, HospitalRecord, Incident } from "@/types/incident";
 import { getSupabaseClient } from "@/lib/supabase";
 import { TN_VERIFIED_HOSPITALS } from "@/lib/hospitals";
 import { getAmbulanceFleet } from "@/lib/ambulanceFleet";
@@ -36,6 +37,47 @@ const DispatchMap = dynamic(() => import("@/components/DispatchMap"), {
     </div>
   ),
 });
+
+function getFleetUnitPillStyle(status?: DriverStatus | null): {
+  label: string;
+  classes: string;
+} {
+  const s =
+    status === "ACCEPTED"
+      ? "EN_ROUTE"
+      : status === "ARRIVED_SCENE"
+      ? "ARRIVED_ON_SCENE"
+      : status ?? "STANDBY";
+  if (s === "HANDOVER_COMPLETE")
+    return {
+      label: "HANDOVER COMPLETE",
+      classes: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+    };
+  if (s === "TRANSPORTING")
+    return {
+      label: "TRANSPORTING",
+      classes: "border-purple-500/40 bg-purple-500/15 text-purple-300",
+    };
+  if (s === "ARRIVED_ON_SCENE")
+    return {
+      label: "ARRIVED ON SCENE",
+      classes: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+    };
+  if (s === "EN_ROUTE")
+    return {
+      label: "EN ROUTE",
+      classes: "border-sky-500/40 bg-sky-500/15 text-sky-300",
+    };
+  if (s === "DISPATCHED")
+    return {
+      label: "DISPATCHED",
+      classes: "border-cyan-500/40 bg-cyan-500/15 text-cyan-300",
+    };
+  return {
+    label: "STANDBY",
+    classes: "border-slate-500/40 bg-slate-500/15 text-slate-300",
+  };
+}
 
 function provenanceLabel(inc: Incident): { label: string; tone: string } {
   const src = inc.recommended_hospital?.capability_source;
@@ -205,7 +247,11 @@ export default function DispatchPage() {
     };
   }, [loadHospitals, loadIncidents]);
 
-  const handleTransmitToDriver = async (inc: Incident, customBrief?: string) => {
+  const handleTransmitToDriver = async (
+    inc: Incident,
+    customBrief?: string,
+    unitId?: string
+  ) => {
     setDispatchingId(inc.id);
     const brief = customBrief?.trim() || buildDriverBrief(inc);
     try {
@@ -214,13 +260,9 @@ export default function DispatchPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: inc.id,
-          status: "DISPATCHED",
-          driver_status:
-            inc.driver_status && inc.driver_status !== "STANDBY"
-              ? inc.driver_status
-              : "STANDBY",
+          action: "transmit",
+          unit_id: unitId,
           driver_brief_text: brief,
-          dispatched_at: inc.dispatched_at ?? new Date().toISOString(),
         }),
       });
       if (res.ok) {
@@ -872,6 +914,26 @@ export default function DispatchPage() {
                         );
                       })}
                     </div>
+                    {(inc.unit_audit_log?.length ?? 0) > 0 && (
+                      <div className="mt-2.5 border-t border-border-subtle pt-2">
+                        <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-info">
+                          Unit Activity Log
+                        </div>
+                        <div className="space-y-0.5">
+                          {[...inc.unit_audit_log!]
+                            .slice(-4)
+                            .reverse()
+                            .map((entry, eIdx) => (
+                              <div
+                                key={`${eIdx}-${entry.slice(0, 24)}`}
+                                className="truncate text-[11px] text-secondary"
+                              >
+                                {entry}
+                              </div>
+                            ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Cognitive Triage Summary + Anatomy + AI Recommendation */}
@@ -991,25 +1053,77 @@ export default function DispatchPage() {
                             ? "Paramedic + EMT-A · Defib / O2 / Neuro-Trauma Kit"
                             : "EMT-A Crew · O2 / AED / Splint & Dressing Kit"}
                         </p>
-                        {(inc.assigned_units?.length ?? 0) > 1 && (
-                          <div className="mt-2 space-y-1 rounded-xl border border-border-subtle bg-surface-1 p-2">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-info">
-                              Assigned MCI Fleet ({inc.assigned_units!.length} Units)
+                        {(inc.assigned_units?.length ?? 0) >= 1 && (
+                          <div className="mt-2 space-y-1.5 rounded-xl border border-border-subtle bg-surface-1 p-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-info">
+                                Per-Unit Fleet Tracker ({inc.assigned_units!.length}{" "}
+                                {inc.assigned_units!.length > 1 ? "Units" : "Unit"})
+                              </div>
+                              {inc.status_summary && (
+                                <span className="font-mono-telemetry rounded-full border border-info-border bg-info-soft px-2 py-0.5 text-[10px] font-semibold text-info">
+                                  {inc.status_summary}
+                                </span>
+                              )}
                             </div>
-                            <div className="grid max-h-28 grid-cols-1 gap-1 overflow-y-auto">
-                              {inc.assigned_units!.map((u, uIdx) => (
-                                <div
-                                  key={u.unit_id}
-                                  className="flex items-center justify-between gap-2 text-[11px]"
-                                >
-                                  <span className="font-mono-telemetry font-semibold text-primary">
-                                    #{uIdx + 1} {u.unit_id} ({u.tier})
-                                  </span>
-                                  <span className="font-mono-telemetry text-secondary">
-                                    {u.pickup_eta_mins}m{u.assigned_hospital_name ? ` → ${u.assigned_hospital_name}` : ""}
-                                  </span>
-                                </div>
-                              ))}
+                            <div className="grid max-h-44 grid-cols-1 gap-1.5 overflow-y-auto pr-0.5">
+                              {inc.assigned_units!.map((u, uIdx) => {
+                                const pill = getFleetUnitPillStyle(u.driver_status);
+                                const isStandby =
+                                  !u.driver_status || u.driver_status === "STANDBY";
+                                return (
+                                  <div
+                                    key={u.unit_id}
+                                    className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-border-subtle bg-surface-2/80 px-2 py-1.5 text-[11px]"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="font-mono-telemetry font-bold text-primary">
+                                          #{uIdx + 1} {u.unit_id} ({u.tier})
+                                        </span>
+                                        <span
+                                          className={`rounded-full border px-1.5 py-0.5 text-[9px] font-bold ${pill.classes}`}
+                                        >
+                                          {pill.label}
+                                        </span>
+                                      </div>
+                                      <div className="font-mono-telemetry truncate text-[10px] text-secondary">
+                                        {u.pickup_eta_mins}m pickup
+                                        {u.assigned_hospital_name
+                                          ? ` → ${u.assigned_hospital_name}`
+                                          : ""}
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                      {isStandby && (
+                                        <button
+                                          type="button"
+                                          disabled={dispatchingId === inc.id}
+                                          onClick={() =>
+                                            handleTransmitToDriver(
+                                              inc,
+                                              undefined,
+                                              u.unit_id
+                                            )
+                                          }
+                                          className="rounded-full border border-info-border bg-info-soft px-2 py-0.5 text-[10px] font-bold text-info transition hover:bg-info-solid hover:text-surface-0 disabled:opacity-50"
+                                        >
+                                          Transmit
+                                        </button>
+                                      )}
+                                      <a
+                                        href={`/driver?unit=${encodeURIComponent(u.unit_id)}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-0.5 rounded-full border border-border-subtle bg-surface-1 px-2 py-0.5 text-[10px] font-semibold text-primary transition hover:border-info-border hover:text-info"
+                                      >
+                                        Open MDT
+                                        <ExternalLink className="h-2.5 w-2.5" />
+                                      </a>
+                                    </div>
+                                  </div>
+                                );
+                              })}
                             </div>
                           </div>
                         )}
@@ -1029,6 +1143,10 @@ export default function DispatchPage() {
                       >
                         {dispatchingId === inc.id
                           ? "TRANSMITTING..."
+                          : (inc.assigned_units?.length ?? 0) > 1
+                          ? isDispatched
+                            ? "RE-TRANSMIT ALL UNITS >>>"
+                            : "TRANSMIT ALL UNITS >>>"
                           : isDispatched
                           ? "RE-TRANSMIT TO DRIVER MDT >>>"
                           : "TRANSMIT TO DRIVER MDT >>>"}
