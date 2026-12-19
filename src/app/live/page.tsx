@@ -11,17 +11,22 @@ export default function LiveOverviewPage() {
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-surface-0 text-primary">
       {/* Top Command Bar — Only place with full JeevanVoice wordmark lockup */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-surface-1/95 px-5 py-2.5 backdrop-blur-md">
-        <div className="flex flex-wrap items-center gap-3.5">
-          <JeevanVoiceBrand iconSize={40} wordmarkSize={20} showWordmark />
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-surface-1/95 px-4 py-2.5 backdrop-blur-md sm:px-5">
+        <div className="flex min-w-0 flex-wrap items-center gap-3 sm:gap-4">
+          <JeevanVoiceBrand
+            iconSize={54}
+            iconClassName="h-10 w-10 sm:h-[52px] sm:w-[52px] lg:h-[54px] lg:w-[54px]"
+            wordmarkClassName="text-[22px] sm:text-[26px] lg:text-[30px] xl:text-[32px]"
+            showWordmark
+          />
 
-          <div className="hidden h-6 w-px bg-border-subtle md:block" />
+          <div className="hidden h-7 w-px bg-border-subtle md:block" />
 
-          <span className="hidden text-xs font-bold tracking-[0.14em] text-secondary md:inline-block">
+          <span className="hidden whitespace-nowrap text-[13px] font-semibold tracking-[0.09em] text-primary/90 md:inline-block lg:text-sm">
             108 AI COMMAND
           </span>
 
-          <span className="hidden rounded-full border border-info-border bg-info-soft px-3 py-1 text-xs font-semibold text-info lg:inline-block">
+          <span className="hidden whitespace-nowrap rounded-full border border-info-border bg-info-soft px-3 py-1 text-xs font-semibold text-info xl:inline-block">
             Cognu Medical AI
           </span>
 

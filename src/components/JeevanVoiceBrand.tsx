@@ -4,15 +4,23 @@ interface JeevanVoiceBrandProps {
   iconSize?: number;
   wordmarkSize?: number;
   showWordmark?: boolean;
+  iconClassName?: string;
+  wordmarkClassName?: string;
 }
 
 export function JeevanVoiceBrand({
   iconSize = 44,
   wordmarkSize = 20,
   showWordmark = true,
+  iconClassName,
+  wordmarkClassName,
 }: JeevanVoiceBrandProps) {
   return (
-    <div className="inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap select-none">
+    <div
+      className={`inline-flex shrink-0 items-center whitespace-nowrap select-none ${
+        showWordmark ? "gap-3.5" : "gap-2.5"
+      }`}
+    >
       {/* Speech-Bubble + Curved Highway Road + Ambulance + Voice Waves */}
       <svg
         width={iconSize}
@@ -20,7 +28,11 @@ export function JeevanVoiceBrand({
         viewBox="0 0 64 64"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="shrink-0 drop-shadow-[0_4px_12px_rgba(34,211,238,0.16)]"
+        className={`shrink-0 ${
+          showWordmark
+            ? "drop-shadow-[0_0_12px_rgba(34,211,238,0.35)]"
+            : "drop-shadow-[0_4px_12px_rgba(34,211,238,0.16)]"
+        }${iconClassName ? ` ${iconClassName}` : ""}`}
         aria-hidden="true"
       >
         <path
@@ -78,11 +90,16 @@ export function JeevanVoiceBrand({
 
       {showWordmark && (
         <div
-          className="relative inline-flex shrink-0 items-baseline whitespace-nowrap tracking-tight"
-          style={{ fontSize: `${wordmarkSize}px`, lineHeight: 1.1 }}
+          className={`relative inline-flex shrink-0 items-baseline whitespace-nowrap tracking-[-0.03em]${
+            wordmarkClassName ? ` ${wordmarkClassName}` : ""
+          }`}
+          style={{
+            fontSize: wordmarkClassName ? undefined : `${wordmarkSize}px`,
+            lineHeight: 1.05,
+          }}
         >
           <span className="font-extrabold text-primary">Jeevan</span>
-          <span className="relative font-light text-secondary">
+          <span className="relative font-semibold text-info">
             Vo
             <span className="relative inline-block">
               ı
