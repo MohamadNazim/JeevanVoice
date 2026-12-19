@@ -1,7 +1,7 @@
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 import { LanguageCode, TtsStatus } from "@/types/incident";
 
-const EDGE_TIMEOUT_MS = 3000;
+const EDGE_TIMEOUT_MS = 5000;
 const GOOGLE_TTS_TIMEOUT_MS = 2500;
 const MAX_CACHE_SIZE = 50;
 
@@ -12,19 +12,24 @@ export interface TtsCacheEntry {
   audioBase64: string;
   mimeType: TtsMimeType;
   provider: TtsProvider;
+  voiceName: string;
 }
 
 export interface TtsSynthesisResult {
   audioBase64: string | null;
   mimeType: TtsMimeType | null;
   provider: TtsProvider | null;
+  voiceName: string | null;
   tts_status: TtsStatus;
 }
 
-const EDGE_VOICES: Record<LanguageCode, string> = {
-  ta: "ta-IN-PallaviNeural",
-  hi: "hi-IN-SwaraNeural",
-  en: "en-IN-NeerjaNeural",
+const EDGE_PROSODY: Record<
+  LanguageCode,
+  { voice: string; rate: string; pitch: string }
+> = {
+  ta: { voice: "ta-IN-PallaviNeural", rate: "-6%", pitch: "-2Hz" },
+  en: { voice: "en-IN-NeerjaNeural", rate: "-4%", pitch: "-1Hz" },
+  hi: { voice: "hi-IN-SwaraNeural", rate: "-5%", pitch: "-1Hz" },
 };
 
 // In-memory LRU cache (Map preserves insertion order; delete+set refreshes recency)
@@ -63,7 +68,9 @@ export function normalizeForSpeech(
   language: LanguageCode
 ): string {
   let text = raw
-    .replace(/[*_`~#•<>[\]{}]/g, "")
+    .replace(/[*_`~#•▪◦<>[\]{}]/g, "")
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
     .replace(/[—–]/g, ", ")
     .replace(/[\u{1F300}-\u{1FAFF}]/gu, "")
     .replace(/^(Voice|Response|Reply|Tamil|Hindi|English)\s*:\s*/i, "")
@@ -114,7 +121,8 @@ export async function synthesizeWithEdgeNeural(
   language: LanguageCode
 ): Promise<TtsCacheEntry | null> {
   const startedAt = Date.now();
-  const voice = EDGE_VOICES[language] ?? EDGE_VOICES.en;
+  const profile = EDGE_PROSODY[language] ?? EDGE_PROSODY.en;
+  const voice = profile.voice;
   const escaped = escapeXml(cleanText);
   const tts = new MsEdgeTTS({
     connectionTimeoutMs: EDGE_TIMEOUT_MS,
@@ -132,7 +140,10 @@ export async function synthesizeWithEdgeNeural(
         reject(new Error("Edge Neural synthesis timed out"));
       }, EDGE_TIMEOUT_MS);
 
-      const { audioStream } = tts.toStream(escaped, { rate: "-4%" });
+      const { audioStream } = tts.toStream(escaped, {
+        rate: profile.rate,
+        pitch: profile.pitch,
+      });
       const chunks: Buffer[] = [];
 
       audioStream.on("data", (chunk: Buffer) => {
@@ -169,6 +180,7 @@ export async function synthesizeWithEdgeNeural(
       audioBase64: buffer.toString("base64"),
       mimeType: "audio/mpeg",
       provider: "edge_neural",
+      voiceName: voice,
     };
   } catch (err) {
     const latencyMs = Date.now() - startedAt;
@@ -284,6 +296,7 @@ export async function synthesizeWithGoogleTts(
       audioBase64: combined.toString("base64"),
       mimeType: "audio/mpeg",
       provider: "google_tts",
+      voiceName: `google-tts-${language}`,
     };
   } catch (err) {
     const latencyMs = Date.now() - startedAt;
@@ -302,6 +315,7 @@ export async function synthesizeSpeechCascade(
       audioBase64: null,
       mimeType: null,
       provider: null,
+      voiceName: null,
       tts_status: "failed",
     };
   }
@@ -313,6 +327,7 @@ export async function synthesizeSpeechCascade(
       JSON.stringify({
         tag: "TTS",
         provider: cached.provider,
+        voice: cached.voiceName,
         model: "lru-cache",
         lang: language,
         chars: cleanText.length,
@@ -323,23 +338,28 @@ export async function synthesizeSpeechCascade(
       audioBase64: cached.audioBase64,
       mimeType: cached.mimeType,
       provider: cached.provider,
+      voiceName: cached.voiceName,
       tts_status: "cached",
     };
   }
 
-  // 1. Primary: Edge Neural TTS (3,000ms strict timeout)
-  const edge = await synthesizeWithEdgeNeural(cleanText, language);
-  if (edge) {
-    setCachedTts(cacheKey, edge);
-    return {
-      audioBase64: edge.audioBase64,
-      mimeType: edge.mimeType,
-      provider: edge.provider,
-      tts_status: "ok",
-    };
+  // 1. Primary: Locked Edge Neural Studio Voice (5000ms + 1 immediate retry)
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const edge = await synthesizeWithEdgeNeural(cleanText, language);
+    if (edge) {
+      setCachedTts(cacheKey, edge);
+      return {
+        audioBase64: edge.audioBase64,
+        mimeType: edge.mimeType,
+        provider: edge.provider,
+        voiceName: edge.voiceName,
+        tts_status: "ok",
+      };
+    }
   }
 
-  // 2. Secondary: Guaranteed real Tamil/Hindi/English Google Translate TTS backup
+  // 2. Last Resort: Server-side Google TTS if Edge Neural failed twice consecutively
+  console.warn(`[TTS] Edge Neural failed twice for ${language} — falling back to Google TTS.`);
   const gtts = await synthesizeWithGoogleTts(cleanText, language);
   if (gtts) {
     setCachedTts(cacheKey, gtts);
@@ -347,6 +367,7 @@ export async function synthesizeSpeechCascade(
       audioBase64: gtts.audioBase64,
       mimeType: gtts.mimeType,
       provider: gtts.provider,
+      voiceName: gtts.voiceName,
       tts_status: "ok",
     };
   }
@@ -355,6 +376,7 @@ export async function synthesizeSpeechCascade(
     audioBase64: null,
     mimeType: null,
     provider: null,
+    voiceName: null,
     tts_status: "failed",
   };
 }

@@ -33,6 +33,8 @@ export async function POST(req: NextRequest) {
       headers: {
         "Content-Type": result.mimeType,
         "X-TTS-Provider": result.provider ?? "unknown",
+        "X-Voice-Provider": result.provider ?? "unknown",
+        "X-Voice-Name": result.voiceName ?? "unknown",
         "X-TTS-Status": result.tts_status,
         "Cache-Control": "no-store",
       },

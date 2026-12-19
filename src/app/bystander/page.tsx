@@ -38,6 +38,32 @@ const PinPickerMap = dynamic(() => import("@/components/PinPickerMap"), {
   ),
 });
 
+function isMobileBrowser(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+  );
+}
+
+const VALID_SHORT_CONFIRMATIONS = new Set([
+  "ok",
+  "no",
+  "hi",
+  "yes",
+  "சரி",
+  "ஓகே",
+  "ஆம்",
+  "இல்ல",
+  "हाँ",
+  "जी",
+]);
+
+const TAP_INTERRUPT_CUE: Record<LanguageCode, string> = {
+  ta: "பேச இதைத் தட்டுங்க",
+  en: "Tap to Interrupt & Speak",
+  hi: "बोलने के लिए टैप करें",
+};
+
 type CallState = "IDLE" | "LISTENING" | "THINKING" | "SPEAKING";
 type CallUiState =
   | "IDLE"
@@ -248,6 +274,7 @@ export default function BystanderPage() {
   const [localizedDoNow, setLocalizedDoNow] = useState<string[]>([]);
   const [localizedDoNotDo, setLocalizedDoNotDo] = useState<string[]>([]);
   const [audioBlocked, setAudioBlocked] = useState<boolean>(false);
+  const [micErrorNotice, setMicErrorNotice] = useState<string | null>(null);
   const [voicePillText, setVoicePillText] = useState<string | null>(null);
   const [interimTranscript, setInterimTranscript] = useState<string>("");
   const [micLevel, setMicLevel] = useState<number>(0);
@@ -293,6 +320,9 @@ export default function BystanderPage() {
   const activeSpeechResolveRef = useRef<(() => void) | null>(null);
   const speechWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAiUtteranceRef = useRef<string>("");
+  const turnIdRef = useRef<number>(0);
+  const speakingStartedAtRef = useRef<number>(0);
+  const speakerBaselineRmsRef = useRef<number>(0.02);
   const accumulatedFinalRef = useRef<string>("");
   const latestInterimRef = useRef<string>("");
   const commitTurnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -611,6 +641,7 @@ export default function BystanderPage() {
   }, [stopAllAiSpeech, stopMicEnergyMonitor]);
 
   const endCall = useCallback(() => {
+    turnIdRef.current += 1;
     callActiveRef.current = false;
     accumulatedFinalRef.current = "";
     latestInterimRef.current = "";
@@ -618,12 +649,15 @@ export default function BystanderPage() {
     setCallState("IDLE");
     setCallUiState("IDLE");
     setVoicePillText(null);
+    setMicErrorNotice(null);
     setInterimTranscript("");
     setStatusLine("");
     setTtsNotice(null);
   }, [stopAllAudioAndMic]);
 
   const startMicEnergyMonitor = useCallback(async () => {
+    // ANDROID MOBILE STRICT RULE: NEVER call getUserMedia() during voice call
+    if (isMobileBrowser()) return;
     if (
       typeof window === "undefined" ||
       !navigator.mediaDevices?.getUserMedia ||
@@ -660,6 +694,7 @@ export default function BystanderPage() {
 
       const checkEnergy = () => {
         if (!callActiveRef.current) return;
+        const myTurnId = turnIdRef.current;
         if (callStateRef.current === "SPEAKING") {
           analyser.getByteTimeDomainData(data);
           let sumSq = 0;
@@ -668,36 +703,40 @@ export default function BystanderPage() {
             sumSq += norm * norm;
           }
           const rms = Math.sqrt(sumSq / data.length);
-          if (rms > 0.045) {
-            const now = performance.now();
-            if (speechAboveSinceRef.current === null) {
-              speechAboveSinceRef.current = now;
-            } else if (now - speechAboveSinceRef.current >= 150) {
-              // Sustained human speech detected -> instant barge-in (<150ms)
-              speechAboveSinceRef.current = null;
-              stopAllAiSpeech();
-              callStateRef.current = "LISTENING";
-              setCallState("LISTENING");
-              setVoicePillText(LISTEN_PILL[languageRef.current]);
-              setStatusLine("");
-              startListeningRef.current();
-              return;
-            }
-          } else {
+          const elapsed = performance.now() - speakingStartedAtRef.current;
+          // Ignore first 700ms to settle speaker baseline
+          if (elapsed < 700) {
+            speakerBaselineRmsRef.current = Math.max(
+              speakerBaselineRmsRef.current * 0.8 + rms * 0.2,
+              0.02
+            );
             speechAboveSinceRef.current = null;
+          } else {
+            const threshold = Math.max(0.09, speakerBaselineRmsRef.current * 2.1);
+            if (rms > threshold) {
+              const now = performance.now();
+              if (speechAboveSinceRef.current === null) {
+                speechAboveSinceRef.current = now;
+              } else if (now - speechAboveSinceRef.current >= 450) {
+                if (myTurnId !== turnIdRef.current) return;
+                turnIdRef.current += 1;
+                speechAboveSinceRef.current = null;
+                stopAllAiSpeech();
+                stopMicEnergyMonitor();
+                callStateRef.current = "LISTENING";
+                setCallState("LISTENING");
+                setCallUiState("LISTENING");
+                setVoicePillText(UI_PILL_LABELS.LISTENING[languageRef.current]);
+                setStatusLine("");
+                startListeningRef.current();
+                return;
+              }
+            } else {
+              speechAboveSinceRef.current = null;
+            }
           }
         } else {
           speechAboveSinceRef.current = null;
-          if (callStateRef.current === "LISTENING") {
-            analyser.getByteTimeDomainData(data);
-            let sumSq = 0;
-            for (let i = 0; i < data.length; i++) {
-              const norm = (data[i] - 128) / 128;
-              sumSq += norm * norm;
-            }
-            const lvl = Math.min(1, Math.sqrt(sumSq / data.length) * 10);
-            setMicLevel((prev) => (Math.abs(prev - lvl) > 0.06 ? lvl : prev));
-          }
         }
         micMonitorRafRef.current = requestAnimationFrame(checkEnergy);
       };
@@ -705,7 +744,7 @@ export default function BystanderPage() {
     } catch {
       // Ignore if mic stream unavailable (e.g. headless test)
     }
-  }, [stopAllAiSpeech]);
+  }, [stopAllAiSpeech, stopMicEnergyMonitor]);
 
   useEffect(() => {
     if (modality === "text" && callActiveRef.current) {
@@ -855,11 +894,16 @@ export default function BystanderPage() {
         return;
       }
 
-      // Case 3: Dispatched coaching -> 9s auto-paced next instruction
-      const delayMs = 9000;
-      setVoicePillText(`Next instruction in 9s...`);
+      // Case 3: Dispatched coaching -> single 10s auto-paced next instruction
+      const delayMs = 10000;
+      const myTurnId = turnIdRef.current;
+      setVoicePillText(`Next instruction in 10s...`);
       coachingTimerRef.current = setTimeout(async () => {
-        if (!callActiveRef.current || callStateRef.current !== "LISTENING") {
+        if (
+          myTurnId !== turnIdRef.current ||
+          !callActiveRef.current ||
+          callStateRef.current !== "LISTENING"
+        ) {
           return;
         }
         const nextText = guidanceStepsRef.current[idx];
@@ -894,11 +938,24 @@ export default function BystanderPage() {
       ttsStatus?: TtsStatus
     ) => {
       if (!callActiveRef.current) return;
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort();
+        } catch {
+          // ignore
+        }
+        recognitionRef.current = null;
+        recognitionActiveRef.current = false;
+      }
       if (coachingTimerRef.current) {
         clearTimeout(coachingTimerRef.current);
         coachingTimerRef.current = null;
       }
+      const myTurnId = ++turnIdRef.current;
+      speakingStartedAtRef.current = performance.now();
+      speakerBaselineRmsRef.current = 0.02;
       lastAiUtteranceRef.current = text;
+      callStateRef.current = "SPEAKING";
       setCallState("SPEAKING");
       setCallUiState("SPEAKING_REPLY");
       setVoicePillText(UI_PILL_LABELS.SPEAKING_REPLY[lang]);
@@ -909,8 +966,8 @@ export default function BystanderPage() {
       // If /api/voice-turn deferred TTS for <4.5s turn latency, fetch /api/tts now (with 1 clean retry)
       let resolvedAudioB64 = audioBase64 ?? null;
       let resolvedMime = audioMimeType ?? "audio/mpeg";
-      if (!resolvedAudioB64 && callActiveRef.current) {
-        for (let attempt = 0; attempt < 2 && !resolvedAudioB64 && callActiveRef.current; attempt++) {
+      if (!resolvedAudioB64 && callActiveRef.current && myTurnId === turnIdRef.current) {
+        for (let attempt = 0; attempt < 2 && !resolvedAudioB64 && callActiveRef.current && myTurnId === turnIdRef.current; attempt++) {
           const controller = new AbortController();
           ttsAbortRef.current = controller;
           try {
@@ -939,7 +996,7 @@ export default function BystanderPage() {
           }
         }
       }
-      if (!callActiveRef.current) return;
+      if (!callActiveRef.current || myTurnId !== turnIdRef.current) return;
 
       // Abortable speech promise + hard watchdog timeout so barge-in or missed onended NEVER hangs
       await new Promise<void>((resolve) => {
@@ -964,7 +1021,9 @@ export default function BystanderPage() {
         const resumeWithEchoGuard = () => {
           finish();
           setTimeout(() => {
+            if (myTurnId !== turnIdRef.current) return;
             if (callActiveRef.current) {
+              turnIdRef.current += 1;
               callStateRef.current = "LISTENING";
               setCallState("LISTENING");
               setCallUiState("LISTENING");
@@ -977,19 +1036,20 @@ export default function BystanderPage() {
               setCallUiState("IDLE");
               setVoicePillText(null);
             }
-          }, 300);
+          }, 350);
         };
 
         if (!resolvedAudioB64) {
-          // HARD LANGUAGE GUARD: only use browser speechSynthesis if a matching native voice exists
+          // Session Voice Lock: NEVER use browser speechSynthesis for Tamil or Hindi
           if (
+            lang === "en" &&
             typeof window !== "undefined" &&
             "speechSynthesis" in window &&
             callActiveRef.current
           ) {
             const voices = window.speechSynthesis.getVoices?.() ?? [];
             const hasMatchingVoice = voices.some((v) =>
-              v.lang.toLowerCase().startsWith(lang)
+              v.lang.toLowerCase().startsWith("en")
             );
             if (hasMatchingVoice) {
               window.speechSynthesis.cancel();
@@ -1002,7 +1062,6 @@ export default function BystanderPage() {
               return;
             }
           }
-          // Stay silent with clean text on screen rather than mangling Tamil/Hindi with English voice
           setTimeout(resumeWithEchoGuard, 1500);
           return;
         }
@@ -1032,6 +1091,7 @@ export default function BystanderPage() {
   const processVoiceTurn = useCallback(
     async (transcript: string) => {
       if (!callActiveRef.current) return;
+      const myTurnId = ++turnIdRef.current;
       const activeLang = languageRef.current;
       stopAllAiSpeech();
       playAckTone();
@@ -1071,7 +1131,7 @@ export default function BystanderPage() {
         });
 
         const data = (await res.json()) as VoiceTurnApiResponse;
-        if (!callActiveRef.current) return;
+        if (!callActiveRef.current || myTurnId !== turnIdRef.current) return;
 
         const replyText =
           data.spoken_response || data.reply || "108 emergency care is active.";
@@ -1182,149 +1242,186 @@ export default function BystanderPage() {
     }
 
     const activeLang = languageRef.current;
-    callStateRef.current = "LISTENING";
-    setCallState("LISTENING");
-    setCallUiState("LISTENING");
-    setVoicePillText(UI_PILL_LABELS.LISTENING[activeLang]);
-
-    const recognition = new SpeechRec();
-    recognition.lang = SPEECH_LANG[activeLang];
-    recognition.continuous = false;
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
-
-    let turnSubmitted = false;
-
-    const commitAccumulatedTurn = () => {
-      if (turnSubmitted || !callActiveRef.current) return;
-      const fullPayload = [
-        accumulatedFinalRef.current,
-        latestInterimRef.current,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .trim();
-      if (!fullPayload) return;
-
-      turnSubmitted = true;
-      accumulatedFinalRef.current = "";
-      latestInterimRef.current = "";
-      setInterimTranscript("");
-      recognitionActiveRef.current = false;
-      try {
-        recognition.stop();
-      } catch {
-        // ignore
-      }
-      processVoiceTurn(fullPayload);
-    };
-
-    recognition.onspeechstart = () => {
-      if (callStateRef.current === "SPEAKING") {
-        stopAllAiSpeech();
-        callStateRef.current = "LISTENING";
-        setCallState("LISTENING");
-        setCallUiState("LISTENING");
-        setVoicePillText(UI_PILL_LABELS.LISTENING[languageRef.current]);
-        setStatusLine("");
-      }
-    };
-
-    recognition.onresult = (event) => {
-      const startIdx = event.resultIndex ?? 0;
-      let currentInterim = "";
-      for (let i = startIdx; i < event.results.length; i++) {
-        const res = event.results[i];
-        const chunk = res?.[0]?.transcript?.trim() ?? "";
-        if (!chunk) continue;
-        if (res.isFinal) {
-          const prev = accumulatedFinalRef.current.trim();
-          if (!prev) {
-            accumulatedFinalRef.current = chunk;
-          } else if (!prev.endsWith(chunk)) {
-            accumulatedFinalRef.current = `${prev} ${chunk}`;
-          }
-          latestInterimRef.current = "";
-        } else {
-          currentInterim = currentInterim ? `${currentInterim} ${chunk}` : chunk;
-        }
-      }
-      if (currentInterim) {
-        latestInterimRef.current = currentInterim;
-      }
-
-      const fullLive = [accumulatedFinalRef.current, latestInterimRef.current]
-        .filter(Boolean)
-        .join(" ")
-        .trim();
-      if (fullLive) {
-        setInterimTranscript(fullLive);
-        if (commitTurnTimerRef.current) {
-          clearTimeout(commitTurnTimerRef.current);
-        }
-        // 1,600ms speech-completion debounce: sends full multi-chunk utterance on natural pause
-        commitTurnTimerRef.current = setTimeout(commitAccumulatedTurn, 1600);
-      }
-    };
-
-    recognition.onerror = (event) => {
-      recognitionActiveRef.current = false;
-      if (!callActiveRef.current) return;
-      if (
-        event.error === "not-allowed" ||
-        event.error === "service-not-allowed"
-      ) {
-        setStatusLine("Microphone permission denied.");
-        callActiveRef.current = false;
-        setCallState("IDLE");
-        setCallUiState("IDLE");
-      } else if (
-        (event.error === "no-speech" || event.error === "aborted") &&
-        callStateRef.current === "LISTENING"
-      ) {
-        restartTimerRef.current = setTimeout(() => {
-          if (
-            callActiveRef.current &&
-            callStateRef.current === "LISTENING" &&
-            !recognitionActiveRef.current
-          ) {
-            startListeningRef.current();
-          }
-        }, 250);
-      }
-    };
-
-    recognition.onend = () => {
-      recognitionActiveRef.current = false;
-      if (!callActiveRef.current || turnSubmitted) return;
-      // Preserve unfinished interim words across Chrome auto-restarts
-      if (latestInterimRef.current.trim()) {
-        const prev = accumulatedFinalRef.current.trim();
-        const chunk = latestInterimRef.current.trim();
-        accumulatedFinalRef.current = prev && !prev.endsWith(chunk) ? `${prev} ${chunk}` : prev || chunk;
-        latestInterimRef.current = "";
-      }
-      if (callStateRef.current === "LISTENING") {
-        restartTimerRef.current = setTimeout(() => {
-          if (
-            callActiveRef.current &&
-            callStateRef.current === "LISTENING" &&
-            !recognitionActiveRef.current
-          ) {
-            startListeningRef.current();
-          }
-        }, 200);
-      }
-    };
-
-    recognitionRef.current = recognition;
-    try {
-      recognitionActiveRef.current = true;
-      recognition.start();
-    } catch {
-      recognitionActiveRef.current = false;
+    // Update UI state only when transitioning into LISTENING (silent keep-alive restarts skip state toggle)
+    if (callStateRef.current !== "LISTENING") {
+      callStateRef.current = "LISTENING";
+      setCallState("LISTENING");
+      setCallUiState("LISTENING");
+      setVoicePillText(UI_PILL_LABELS.LISTENING[activeLang]);
     }
-  }, [processVoiceTurn, stopAllAiSpeech]);
+    setMicErrorNotice(null);
+
+    const launchRecognition = () => {
+      if (!callActiveRef.current || callStateRef.current !== "LISTENING") return;
+      const recognition = new SpeechRec();
+      recognition.lang = SPEECH_LANG[activeLang];
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+
+      let turnSubmitted = false;
+
+      const commitAccumulatedTurn = () => {
+        if (turnSubmitted || !callActiveRef.current) return;
+        const fullPayload = [
+          accumulatedFinalRef.current,
+          latestInterimRef.current,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .trim();
+        if (!fullPayload) return;
+
+        // Micro-noise filter: ignore <3 char noise unless valid short confirmation
+        const normShort = fullPayload.toLowerCase().replace(/[!.,?।]/g, "").trim();
+        if (normShort.length < 3 && !VALID_SHORT_CONFIRMATIONS.has(normShort)) {
+          accumulatedFinalRef.current = "";
+          latestInterimRef.current = "";
+          setInterimTranscript("");
+          return;
+        }
+
+        turnSubmitted = true;
+        accumulatedFinalRef.current = "";
+        latestInterimRef.current = "";
+        setInterimTranscript("");
+        recognitionActiveRef.current = false;
+        try {
+          recognition.stop();
+        } catch {
+          // ignore
+        }
+        processVoiceTurn(fullPayload);
+      };
+
+      recognition.onspeechstart = () => {
+        if (callStateRef.current === "SPEAKING") {
+          turnIdRef.current += 1;
+          stopAllAiSpeech();
+          callStateRef.current = "LISTENING";
+          setCallState("LISTENING");
+          setCallUiState("LISTENING");
+          setVoicePillText(UI_PILL_LABELS.LISTENING[languageRef.current]);
+          setStatusLine("");
+        }
+      };
+
+      recognition.onresult = (event) => {
+        const startIdx = event.resultIndex ?? 0;
+        let currentInterim = "";
+        for (let i = startIdx; i < event.results.length; i++) {
+          const res = event.results[i];
+          const chunk = res?.[0]?.transcript?.trim() ?? "";
+          if (!chunk) continue;
+          if (res.isFinal) {
+            const prev = accumulatedFinalRef.current.trim();
+            if (!prev) {
+              accumulatedFinalRef.current = chunk;
+            } else if (chunk.startsWith(prev)) {
+              // Android cumulative duplicate guard: replace instead of doubling
+              accumulatedFinalRef.current = chunk;
+            } else if (!prev.endsWith(chunk)) {
+              accumulatedFinalRef.current = `${prev} ${chunk}`;
+            }
+            latestInterimRef.current = "";
+          } else {
+            currentInterim = currentInterim ? `${currentInterim} ${chunk}` : chunk;
+          }
+        }
+        if (currentInterim) {
+          latestInterimRef.current = currentInterim;
+        }
+
+        const fullLive = [accumulatedFinalRef.current, latestInterimRef.current]
+          .filter(Boolean)
+          .join(" ")
+          .trim();
+        if (fullLive) {
+          setInterimTranscript(fullLive);
+          if (commitTurnTimerRef.current) {
+            clearTimeout(commitTurnTimerRef.current);
+          }
+          // 1,600ms speech-completion debounce: sends full multi-chunk utterance on natural pause
+          commitTurnTimerRef.current = setTimeout(commitAccumulatedTurn, 1600);
+        }
+      };
+
+      recognition.onerror = (event) => {
+        recognitionActiveRef.current = false;
+        if (!callActiveRef.current) return;
+        if (
+          event.error === "audio-capture" ||
+          event.error === "not-allowed" ||
+          event.error === "service-not-allowed"
+        ) {
+          // Stop auto-restart loop cleanly on Android/Chrome mic-lock or permission error
+          setMicErrorNotice(
+            event.error === "audio-capture"
+              ? "Mic busy on device — tap Retry Mic or switch to Text mode."
+              : "Microphone permission needed — tap Retry Mic or use Text mode."
+          );
+          return;
+        }
+        if (
+          (event.error === "no-speech" || event.error === "aborted") &&
+          callStateRef.current === "LISTENING"
+        ) {
+          restartTimerRef.current = setTimeout(() => {
+            if (
+              callActiveRef.current &&
+              callStateRef.current === "LISTENING" &&
+              !recognitionActiveRef.current
+            ) {
+              startListeningRef.current();
+            }
+          }, 300);
+        }
+      };
+
+      recognition.onend = () => {
+        recognitionActiveRef.current = false;
+        if (!callActiveRef.current || turnSubmitted) return;
+        if (latestInterimRef.current.trim()) {
+          const prev = accumulatedFinalRef.current.trim();
+          const chunk = latestInterimRef.current.trim();
+          accumulatedFinalRef.current = chunk.startsWith(prev)
+            ? chunk
+            : prev && !prev.endsWith(chunk)
+            ? `${prev} ${chunk}`
+            : prev || chunk;
+          latestInterimRef.current = "";
+        }
+        if (callStateRef.current === "LISTENING") {
+          // Silent mic keep-alive after 300ms without toggling React state
+          restartTimerRef.current = setTimeout(() => {
+            if (
+              callActiveRef.current &&
+              callStateRef.current === "LISTENING" &&
+              !recognitionActiveRef.current
+            ) {
+              startListeningRef.current();
+            }
+          }, 300);
+        }
+      };
+
+      recognitionRef.current = recognition;
+      try {
+        recognitionActiveRef.current = true;
+        recognition.start();
+      } catch {
+        recognitionActiveRef.current = false;
+      }
+    };
+
+    // Strict Desktop Mic Mutex: release any getUserMedia stream & wait 150ms before SpeechRecognition
+    if (!isMobileBrowser() && micStreamRef.current) {
+      stopMicEnergyMonitor();
+      restartTimerRef.current = setTimeout(launchRecognition, 150);
+    } else {
+      launchRecognition();
+    }
+  }, [processVoiceTurn, stopAllAiSpeech, stopMicEnergyMonitor]);
 
   useEffect(() => {
     startListeningRef.current = startListening;
@@ -1405,14 +1502,18 @@ export default function BystanderPage() {
     }
 
     const activeLang = languageRef.current;
+    const myTurnId = ++turnIdRef.current;
     callActiveRef.current = true;
     callStageRef.current = "GATHERING_DETAILS";
     setCallStage("GATHERING_DETAILS");
     gatheringTurnsRef.current = 0;
     gatheringPromptedRef.current = false;
+    setMicErrorNotice(null);
     startMicEnergyMonitor();
 
     const greetingText = WELCOME_GREETING[activeLang];
+    speakingStartedAtRef.current = performance.now();
+    speakerBaselineRmsRef.current = 0.02;
     lastAiUtteranceRef.current = greetingText;
     accumulatedFinalRef.current = "";
     latestInterimRef.current = "";
@@ -1437,7 +1538,9 @@ export default function BystanderPage() {
         activeSpeechResolveRef.current = null;
       }
       setTimeout(() => {
+        if (myTurnId !== turnIdRef.current) return;
         if (callActiveRef.current) {
+          turnIdRef.current += 1;
           callStateRef.current = "LISTENING";
           setCallState("LISTENING");
           setCallUiState("LISTENING");
@@ -1450,7 +1553,7 @@ export default function BystanderPage() {
           setCallUiState("IDLE");
           setVoicePillText(null);
         }
-      }, 250);
+      }, 350);
     };
     activeSpeechResolveRef.current = onGreetingDone;
     speechWatchdogRef.current = setTimeout(
@@ -1459,10 +1562,14 @@ export default function BystanderPage() {
     );
 
     const speakWithBrowserFallback = () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      if (
+        activeLang === "en" &&
+        typeof window !== "undefined" &&
+        "speechSynthesis" in window
+      ) {
         const voices = window.speechSynthesis.getVoices?.() ?? [];
         const hasMatchingVoice = voices.some((v) =>
-          v.lang.toLowerCase().startsWith(activeLang)
+          v.lang.toLowerCase().startsWith("en")
         );
         if (hasMatchingVoice) {
           try {
@@ -1506,7 +1613,9 @@ export default function BystanderPage() {
   // Instant Barge-In (<150ms) when tapping the orb while SPEAKING (or start when IDLE)
   const handleOrbTap = () => {
     if (callStateRef.current === "SPEAKING" && callActiveRef.current) {
+      turnIdRef.current += 1;
       stopAllAiSpeech();
+      stopMicEnergyMonitor();
       callStateRef.current = "LISTENING";
       setCallState("LISTENING");
       setCallUiState("LISTENING");
@@ -1968,6 +2077,39 @@ export default function BystanderPage() {
           >
             {isCallActive ? UI_PILL_LABELS[callUiState][language] : UI_PILL_LABELS.IDLE[language]}
           </span>
+
+          {isCallActive && callState === "SPEAKING" && (
+            <button
+              type="button"
+              onClick={handleOrbTap}
+              className="mt-2 rounded-full border border-info-border bg-info-soft/50 px-3.5 py-1 text-xs font-semibold text-info transition hover:bg-info-soft"
+            >
+              {TAP_INTERRUPT_CUE[language]}
+            </button>
+          )}
+
+          {micErrorNotice && isCallActive && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-severity-amber-border bg-severity-amber-soft px-3.5 py-2 text-xs text-severity-amber">
+              <span>{micErrorNotice}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setMicErrorNotice(null);
+                  startListening();
+                }}
+                className="rounded-full bg-surface-1 px-2.5 py-1 font-bold text-primary"
+              >
+                Retry Mic
+              </button>
+              <button
+                type="button"
+                onClick={() => setModality("text")}
+                className="rounded-full bg-info-solid px-2.5 py-1 font-bold text-surface-0"
+              >
+                Text Mode
+              </button>
+            </div>
+          )}
 
           {audioBlocked && isCallActive && (
             <button

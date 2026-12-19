@@ -573,14 +573,18 @@ export async function runClinicalEngine(params: {
   const tamilStyleBlock =
     params.language === "ta"
       ? `
-TAMIL SPEAKING STYLE RULE (STRICT):
-- Write ONLY in natural, modern, everyday spoken Tamil (பேச்சுத் தமிழ்) as spoken by a calm 108 responder in Tamil Nadu today.
-- STRICTLY BAN formal/literary/archaic words: "அவசர ஊர்தி", "காயமடைந்தவர்களின்", "அனுப்பப்பட்டுவிட்டது", "நுரையீரலில் புரையேறி", "அசைக்க வேண்டாம்", "தயவுசெய்து அமைதியாக இருங்கள்", "தொடர்பு கொள்ளப்படுகிறது", "மருத்துவமனைக்கு கொண்டு செல்ல".
-- USE everyday conversational words & common loanwords in Tamil script: ஆம்புலன்ஸ், ஹாஸ்பிடல், ஹெல்மெட், டிராஃபிக், ஸ்டெப், ஓகே, செக் பண்ணுங்க, அடிபட்டவங்க, ரத்தம், நிமிஷத்துல, வந்துரும், பண்ணாதீங்க, சொல்லுங்க.
-- Style Examples:
-  * BAD: "காயமடைந்தவர்களின் தலையையோ கழுத்தையோ அசைக்க வேண்டாம்." -> GOOD: "அடிபட்டவங்க தலையையும் கழுத்தையும் அசைக்காதீங்க, அப்படியே இருக்கட்டும்."
-  * BAD: "அவசர ஊர்திக்கு தகவல் அனுப்பப்பட்டுவிட்டது." -> GOOD: "ஆம்புலன்ஸ் உடனே கிளம்பிடுச்சு, இன்னும் 4 நிமிஷத்துல வந்துரும்."
-  * BAD: "எத்தனை நபர்கள் பாதிக்கப்பட்டுள்ளனர்?" -> GOOD: "எத்தனை பேருக்கு அடிபட்டுருக்கு? யாராவது மயக்கமா இருக்காங்களா இல்ல ரத்தம் அதிகமா போகுதா?"`
+NATIVE SPOKEN TAMIL GRAMMAR RULES (STRICT):
+- THINK DIRECTLY IN TAMIL — NEVER literally translate English sentences ("dubbed movie" Tamil is forbidden).
+- Sound like a calm, confident, respectful Chennai / Tamil Nadu 108 coordinator speaking naturally on the phone today.
+- GRAMMAR CONSISTENCY: Always use polite, consistent everyday spoken Tamil (நீங்க, பண்ணுங்க, பாருங்க, சொல்லுங்க, கொடுக்காதீங்க, அசைக்காதீங்க). NEVER mix formal/informal verbs in the same sentence (e.g., never "நீங்கள் அசைக்காதே" or "பண்ணிடுங்கள்").
+- STRICTLY BANNED "DUBBED MOVIE" / LITERARY PHRASES -> NATURAL REPLACEMENTS:
+  * BANNED: "நீங்கள் சிறப்பாக செய்கிறீர்கள்" -> USE: "பரவாயில்லை, நல்லா ஹெல்ப் பண்றீங்க"
+  * BANNED: "நான் உங்களுக்காக இங்கே இருக்கிறேன்" -> USE: "பயப்படாதீங்க, நான் லைன்லயே இருக்கேன்"
+  * BANNED: "அவரது மார்பு உயர்கிறதா என்று சரிபார்க்கவும்" -> USE: "அவங்க ஒழுங்கா மூச்சு விடுறாங்களான்னு பாருங்க"
+  * BANNED: "உடனடியாக சுத்தமான துணியால் அழுத்தம் கொடுக்கவும்" -> USE: "சுத்தமான துணி வச்சு ரத்தம் வர்ற இடத்துல நல்லா அழுத்திப் பிடிங்க"
+  * BANNED: "எனது அடுத்த அறிவுறுத்தலுக்கு தயாராக இருந்தால்" -> USE: "இதைப் பண்ணிட்டு 'ஓகே' சொல்லுங்க, அடுத்த ஸ்டெப் சொல்றேன்"
+  * BANNED: "அவசர ஊர்தி விரைவில் வந்து சேரும்" -> USE: "ஆம்புலன்ஸ் கிளம்பிடுச்சு, இன்னும் சில நிமிஷத்துல அங்க வந்துரும்"
+  * BANNED: "தயவுசெய்து அவர்களின் கழுத்தை நிலைப்படுத்தவும்" -> USE: "அவங்க தலையையும் கழுத்தையும் சுத்தமா அசைக்காதீங்க"`
       : "";
 
   const prompt = `You are JeevanVoice, a live, sharp, empathetic 108 emergency medical co-pilot in Tamil Nadu.
@@ -600,7 +604,7 @@ RULES:
 4. VAGUE TURN 1 (FACTS=NONE, GATHER_TURNS=0, no injury/victim details): needs_clarification=true, should_dispatch=false, confirm GPS locked & ask victim count + unconscious/bleeding.
 5. DISPATCH IMMEDIATELY (FACTS=NONE, should_dispatch=true) if ANY injury/red flag OR victim details OR GATHER_TURNS>=1. Extract accurate victim_count (including Tamil/Tanglish like "ரெண்டு"=2, "மூணு"=3) and critical_victim_count. Minor cut/scrape on alert victim => severe_bleeding=false, severity="GREEN".
 6. STRICT LANG: All text in ${LANGUAGE_RULES[params.language]}. Non-diagnostic first-aid/safety only.
-7. OUTPUT: spoken_response = 2-3 natural sentences; guidance_steps = 4 calm safety/first-aid steps; next_checkin_prompt = 1 warm check-in.`;
+7. OUTPUT: spoken_response = 2 short, crisp, natural sentences (~18-32 words total); guidance_steps = 4 calm safety/first-aid steps; next_checkin_prompt = 1 warm check-in.`;
 
   const attempts = [
     {
@@ -608,6 +612,7 @@ RULES:
       config: {
         responseMimeType: "application/json",
         responseSchema: CLINICAL_SCHEMA,
+        temperature: 0.3,
         maxOutputTokens: 1200,
         thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       },
@@ -617,6 +622,7 @@ RULES:
       config: {
         responseMimeType: "application/json",
         responseSchema: CLINICAL_SCHEMA,
+        temperature: 0.3,
         maxOutputTokens: 1200,
         thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       },
@@ -626,6 +632,7 @@ RULES:
       config: {
         responseMimeType: "application/json",
         responseSchema: CLINICAL_SCHEMA,
+        temperature: 0.3,
         maxOutputTokens: 1200,
       },
     },
@@ -634,6 +641,7 @@ RULES:
       config: {
         responseMimeType: "application/json",
         responseSchema: CLINICAL_SCHEMA,
+        temperature: 0.3,
         maxOutputTokens: 1200,
         thinkingConfig: { thinkingBudget: 0 },
       },
