@@ -6,7 +6,7 @@ import {
 } from "@/types/incident";
 import { haversineKm } from "@/lib/hospitals";
 
-const OSRM_AMBULANCE_TIMEOUT_MS = 2500;
+const OSRM_AMBULANCE_TIMEOUT_MS = 1200;
 
 const ALS_EQUIPMENT = [
   "Ventilator",

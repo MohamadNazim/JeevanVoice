@@ -39,6 +39,40 @@ const PinPickerMap = dynamic(() => import("@/components/PinPickerMap"), {
 });
 
 type CallState = "IDLE" | "LISTENING" | "THINKING" | "SPEAKING";
+type CallUiState =
+  | "IDLE"
+  | "SPEAKING_GREETING"
+  | "LISTENING"
+  | "ANALYZING"
+  | "SPEAKING_REPLY";
+
+const UI_PILL_LABELS: Record<CallUiState, Record<LanguageCode, string>> = {
+  IDLE: {
+    ta: "தயார் · பேச தட்டவும்",
+    en: "Ready",
+    hi: "तैयार",
+  },
+  SPEAKING_GREETING: {
+    ta: "ஜீவன்வாய்ஸ் பேசுகிறது...",
+    en: "JeevanVoice Speaking...",
+    hi: "जीवनवॉइस बोल रहा है...",
+  },
+  LISTENING: {
+    ta: "உங்களைக் கவனிக்கிறேன்... பேசுங்கள்",
+    en: "Listening to you... Speak now",
+    hi: "आपको सुन रहा हूँ... बोलिए",
+  },
+  ANALYZING: {
+    ta: "108 உதவி ஒருங்கிணைக்கிறது...",
+    en: "Coordinating 108 Dispatch...",
+    hi: "108 एम्बुलेंस समन्वय हो रहा है...",
+  },
+  SPEAKING_REPLY: {
+    ta: "108 உதவி பேசுகிறது (இடைமறிக்கப் பேசலாம்)",
+    en: "108 Assistant Speaking (Interrupt anytime)",
+    hi: "108 सहायक बोल रहा है (कभी भी बोलें)",
+  },
+};
 
 interface VoiceTurnApiResponse {
   turn_intent?: string;
@@ -107,6 +141,7 @@ interface SpeechRecognitionResultItem {
 }
 
 interface SpeechRecognitionEventLike {
+  resultIndex?: number;
   results: {
     length: number;
     [index: number]: SpeechRecognitionResultItem;
@@ -189,6 +224,7 @@ export default function BystanderPage() {
   const [language, setLanguage] = useState<LanguageCode>("ta");
   const [modality, setModality] = useState<Modality>("voice");
   const [callState, setCallState] = useState<CallState>("IDLE");
+  const [callUiState, setCallUiState] = useState<CallUiState>("IDLE");
   const [statusLine, setStatusLine] = useState<string>("");
   const [ttsNotice, setTtsNotice] = useState<string | null>(null);
 
@@ -257,6 +293,9 @@ export default function BystanderPage() {
   const activeSpeechResolveRef = useRef<(() => void) | null>(null);
   const speechWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAiUtteranceRef = useRef<string>("");
+  const accumulatedFinalRef = useRef<string>("");
+  const latestInterimRef = useRef<string>("");
+  const commitTurnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recognitionActiveRef = useRef<boolean>(false);
   const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const coachingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -531,6 +570,10 @@ export default function BystanderPage() {
       clearTimeout(speechWatchdogRef.current);
       speechWatchdogRef.current = null;
     }
+    if (commitTurnTimerRef.current) {
+      clearTimeout(commitTurnTimerRef.current);
+      commitTurnTimerRef.current = null;
+    }
     if (activeSpeechResolveRef.current) {
       const resolve = activeSpeechResolveRef.current;
       activeSpeechResolveRef.current = null;
@@ -569,8 +612,13 @@ export default function BystanderPage() {
 
   const endCall = useCallback(() => {
     callActiveRef.current = false;
+    accumulatedFinalRef.current = "";
+    latestInterimRef.current = "";
     stopAllAudioAndMic();
     setCallState("IDLE");
+    setCallUiState("IDLE");
+    setVoicePillText(null);
+    setInterimTranscript("");
     setStatusLine("");
     setTtsNotice(null);
   }, [stopAllAudioAndMic]);
@@ -852,9 +900,46 @@ export default function BystanderPage() {
       }
       lastAiUtteranceRef.current = text;
       setCallState("SPEAKING");
+      setCallUiState("SPEAKING_REPLY");
+      setVoicePillText(UI_PILL_LABELS.SPEAKING_REPLY[lang]);
       setStatusLine(text);
       setTtsNotice(null);
       setAudioBlocked(false);
+
+      // If /api/voice-turn deferred TTS for <4.5s turn latency, fetch /api/tts now (with 1 clean retry)
+      let resolvedAudioB64 = audioBase64 ?? null;
+      let resolvedMime = audioMimeType ?? "audio/mpeg";
+      if (!resolvedAudioB64 && callActiveRef.current) {
+        for (let attempt = 0; attempt < 2 && !resolvedAudioB64 && callActiveRef.current; attempt++) {
+          const controller = new AbortController();
+          ttsAbortRef.current = controller;
+          try {
+            const ttsRes = await fetch("/api/tts", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: controller.signal,
+              body: JSON.stringify({ text, language: lang }),
+            });
+            if (ttsRes.ok) {
+              resolvedMime = ttsRes.headers.get("content-type") || "audio/mpeg";
+              const buf = await ttsRes.arrayBuffer();
+              const bytes = new Uint8Array(buf);
+              let binary = "";
+              for (let i = 0; i < bytes.length; i++) {
+                binary += String.fromCharCode(bytes[i]);
+              }
+              resolvedAudioB64 = btoa(binary);
+            }
+          } catch {
+            // aborted or transient failure
+          } finally {
+            if (ttsAbortRef.current === controller) {
+              ttsAbortRef.current = null;
+            }
+          }
+        }
+      }
+      if (!callActiveRef.current) return;
 
       // Abortable speech promise + hard watchdog timeout so barge-in or missed onended NEVER hangs
       await new Promise<void>((resolve) => {
@@ -882,38 +967,47 @@ export default function BystanderPage() {
             if (callActiveRef.current) {
               callStateRef.current = "LISTENING";
               setCallState("LISTENING");
-              setVoicePillText(LISTEN_PILL[languageRef.current]);
+              setCallUiState("LISTENING");
+              setVoicePillText(UI_PILL_LABELS.LISTENING[languageRef.current]);
               startListeningRef.current();
               scheduleNextCoachingStep(speakResponse);
             } else {
               callStateRef.current = "IDLE";
               setCallState("IDLE");
+              setCallUiState("IDLE");
               setVoicePillText(null);
             }
           }, 300);
         };
 
-        if (!audioBase64) {
+        if (!resolvedAudioB64) {
+          // HARD LANGUAGE GUARD: only use browser speechSynthesis if a matching native voice exists
           if (
             typeof window !== "undefined" &&
             "speechSynthesis" in window &&
             callActiveRef.current
           ) {
-            window.speechSynthesis.cancel();
-            const utterance = new SpeechSynthesisUtterance(text);
-            utterance.lang = SPEECH_LANG[lang];
-            utterance.rate = 0.96;
-            utterance.onend = resumeWithEchoGuard;
-            utterance.onerror = resumeWithEchoGuard;
-            window.speechSynthesis.speak(utterance);
-            return;
+            const voices = window.speechSynthesis.getVoices?.() ?? [];
+            const hasMatchingVoice = voices.some((v) =>
+              v.lang.toLowerCase().startsWith(lang)
+            );
+            if (hasMatchingVoice) {
+              window.speechSynthesis.cancel();
+              const utterance = new SpeechSynthesisUtterance(text);
+              utterance.lang = SPEECH_LANG[lang];
+              utterance.rate = 0.96;
+              utterance.onend = resumeWithEchoGuard;
+              utterance.onerror = resumeWithEchoGuard;
+              window.speechSynthesis.speak(utterance);
+              return;
+            }
           }
-          setTimeout(resumeWithEchoGuard, 1200);
+          // Stay silent with clean text on screen rather than mangling Tamil/Hindi with English voice
+          setTimeout(resumeWithEchoGuard, 1500);
           return;
         }
 
-        const mime = audioMimeType || "audio/wav";
-        const dataUri = `data:${mime};base64,${audioBase64}`;
+        const dataUri = `data:${resolvedMime};base64,${resolvedAudioB64}`;
         const audio = sharedAudioRef.current ?? new Audio();
         audio.src = dataUri;
         audioRef.current = audio;
@@ -941,8 +1035,11 @@ export default function BystanderPage() {
       const activeLang = languageRef.current;
       stopAllAiSpeech();
       playAckTone();
+      callStateRef.current = "THINKING";
       setCallState("THINKING");
-      setStatusLine(UI_COPY[activeLang].thinkingStatus);
+      setCallUiState("ANALYZING");
+      setVoicePillText(UI_PILL_LABELS.ANALYZING[activeLang]);
+      setStatusLine(UI_PILL_LABELS.ANALYZING[activeLang]);
 
       try {
         const res = await fetch("/api/voice-turn", {
@@ -1087,8 +1184,8 @@ export default function BystanderPage() {
     const activeLang = languageRef.current;
     callStateRef.current = "LISTENING";
     setCallState("LISTENING");
-    setVoicePillText(LISTEN_PILL[activeLang]);
-    setInterimTranscript("");
+    setCallUiState("LISTENING");
+    setVoicePillText(UI_PILL_LABELS.LISTENING[activeLang]);
 
     const recognition = new SpeechRec();
     recognition.lang = SPEECH_LANG[activeLang];
@@ -1096,46 +1193,77 @@ export default function BystanderPage() {
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
 
-    let capturedTranscript = "";
-    let handledFinal = false;
+    let turnSubmitted = false;
+
+    const commitAccumulatedTurn = () => {
+      if (turnSubmitted || !callActiveRef.current) return;
+      const fullPayload = [
+        accumulatedFinalRef.current,
+        latestInterimRef.current,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+      if (!fullPayload) return;
+
+      turnSubmitted = true;
+      accumulatedFinalRef.current = "";
+      latestInterimRef.current = "";
+      setInterimTranscript("");
+      recognitionActiveRef.current = false;
+      try {
+        recognition.stop();
+      } catch {
+        // ignore
+      }
+      processVoiceTurn(fullPayload);
+    };
 
     recognition.onspeechstart = () => {
       if (callStateRef.current === "SPEAKING") {
         stopAllAiSpeech();
         callStateRef.current = "LISTENING";
         setCallState("LISTENING");
-        setVoicePillText(LISTEN_PILL[languageRef.current]);
+        setCallUiState("LISTENING");
+        setVoicePillText(UI_PILL_LABELS.LISTENING[languageRef.current]);
         setStatusLine("");
       }
     };
 
     recognition.onresult = (event) => {
-      let combined = "";
-      let isFinal = false;
-      for (let i = 0; i < event.results.length; i++) {
+      const startIdx = event.resultIndex ?? 0;
+      let currentInterim = "";
+      for (let i = startIdx; i < event.results.length; i++) {
         const res = event.results[i];
-        if (res?.[0]?.transcript) {
-          combined += res[0].transcript;
-        }
-        if (res?.isFinal) {
-          isFinal = true;
+        const chunk = res?.[0]?.transcript?.trim() ?? "";
+        if (!chunk) continue;
+        if (res.isFinal) {
+          const prev = accumulatedFinalRef.current.trim();
+          if (!prev) {
+            accumulatedFinalRef.current = chunk;
+          } else if (!prev.endsWith(chunk)) {
+            accumulatedFinalRef.current = `${prev} ${chunk}`;
+          }
+          latestInterimRef.current = "";
+        } else {
+          currentInterim = currentInterim ? `${currentInterim} ${chunk}` : chunk;
         }
       }
-      capturedTranscript = combined.trim();
-      if (capturedTranscript) {
-        setInterimTranscript(capturedTranscript);
-        setStatusLine(capturedTranscript);
+      if (currentInterim) {
+        latestInterimRef.current = currentInterim;
       }
-      if (isFinal && capturedTranscript && !handledFinal) {
-        handledFinal = true;
-        recognitionActiveRef.current = false;
-        setInterimTranscript("");
-        try {
-          recognition.stop();
-        } catch {
-          // ignore
+
+      const fullLive = [accumulatedFinalRef.current, latestInterimRef.current]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+      if (fullLive) {
+        setInterimTranscript(fullLive);
+        if (commitTurnTimerRef.current) {
+          clearTimeout(commitTurnTimerRef.current);
         }
-        processVoiceTurn(capturedTranscript);
+        // 1,600ms speech-completion debounce: sends full multi-chunk utterance on natural pause
+        commitTurnTimerRef.current = setTimeout(commitAccumulatedTurn, 1600);
       }
     };
 
@@ -1149,6 +1277,7 @@ export default function BystanderPage() {
         setStatusLine("Microphone permission denied.");
         callActiveRef.current = false;
         setCallState("IDLE");
+        setCallUiState("IDLE");
       } else if (
         (event.error === "no-speech" || event.error === "aborted") &&
         callStateRef.current === "LISTENING"
@@ -1167,22 +1296,24 @@ export default function BystanderPage() {
 
     recognition.onend = () => {
       recognitionActiveRef.current = false;
-      if (!callActiveRef.current) return;
-      if (!handledFinal) {
-        if (capturedTranscript) {
-          handledFinal = true;
-          processVoiceTurn(capturedTranscript);
-        } else if (callStateRef.current === "LISTENING") {
-          restartTimerRef.current = setTimeout(() => {
-            if (
-              callActiveRef.current &&
-              callStateRef.current === "LISTENING" &&
-              !recognitionActiveRef.current
-            ) {
-              startListeningRef.current();
-            }
-          }, 250);
-        }
+      if (!callActiveRef.current || turnSubmitted) return;
+      // Preserve unfinished interim words across Chrome auto-restarts
+      if (latestInterimRef.current.trim()) {
+        const prev = accumulatedFinalRef.current.trim();
+        const chunk = latestInterimRef.current.trim();
+        accumulatedFinalRef.current = prev && !prev.endsWith(chunk) ? `${prev} ${chunk}` : prev || chunk;
+        latestInterimRef.current = "";
+      }
+      if (callStateRef.current === "LISTENING") {
+        restartTimerRef.current = setTimeout(() => {
+          if (
+            callActiveRef.current &&
+            callStateRef.current === "LISTENING" &&
+            !recognitionActiveRef.current
+          ) {
+            startListeningRef.current();
+          }
+        }, 200);
       }
     };
 
@@ -1283,10 +1414,13 @@ export default function BystanderPage() {
 
     const greetingText = WELCOME_GREETING[activeLang];
     lastAiUtteranceRef.current = greetingText;
+    accumulatedFinalRef.current = "";
+    latestInterimRef.current = "";
     callStateRef.current = "SPEAKING";
     setCallState("SPEAKING");
+    setCallUiState("SPEAKING_GREETING");
     setStatusLine(greetingText);
-    setVoicePillText("Speaking Greeting...");
+    setVoicePillText(UI_PILL_LABELS.SPEAKING_GREETING[activeLang]);
     setAudioBlocked(false);
     setInterimTranscript("");
     setRecentTurns([{ role: "assistant", text: greetingText }]);
@@ -1306,12 +1440,14 @@ export default function BystanderPage() {
         if (callActiveRef.current) {
           callStateRef.current = "LISTENING";
           setCallState("LISTENING");
-          setVoicePillText(LISTEN_PILL[languageRef.current]);
+          setCallUiState("LISTENING");
+          setVoicePillText(UI_PILL_LABELS.LISTENING[languageRef.current]);
           startListeningRef.current();
           scheduleNextCoachingStep(speakResponse);
         } else {
           callStateRef.current = "IDLE";
           setCallState("IDLE");
+          setCallUiState("IDLE");
           setVoicePillText(null);
         }
       }, 250);
@@ -1324,17 +1460,23 @@ export default function BystanderPage() {
 
     const speakWithBrowserFallback = () => {
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        try {
-          window.speechSynthesis.cancel();
-          const utterance = new SpeechSynthesisUtterance(greetingText);
-          utterance.lang = SPEECH_LANG[activeLang];
-          utterance.rate = 0.96;
-          utterance.onend = onGreetingDone;
-          utterance.onerror = onGreetingDone;
-          window.speechSynthesis.speak(utterance);
-          return;
-        } catch {
-          // ignore
+        const voices = window.speechSynthesis.getVoices?.() ?? [];
+        const hasMatchingVoice = voices.some((v) =>
+          v.lang.toLowerCase().startsWith(activeLang)
+        );
+        if (hasMatchingVoice) {
+          try {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(greetingText);
+            utterance.lang = SPEECH_LANG[activeLang];
+            utterance.rate = 0.96;
+            utterance.onend = onGreetingDone;
+            utterance.onerror = onGreetingDone;
+            window.speechSynthesis.speak(utterance);
+            return;
+          } catch {
+            // ignore
+          }
         }
       }
       onGreetingDone();
@@ -1367,7 +1509,8 @@ export default function BystanderPage() {
       stopAllAiSpeech();
       callStateRef.current = "LISTENING";
       setCallState("LISTENING");
-      setVoicePillText(LISTEN_PILL[languageRef.current]);
+      setCallUiState("LISTENING");
+      setVoicePillText(UI_PILL_LABELS.LISTENING[languageRef.current]);
       setStatusLine("");
       startListening();
     } else if (callStateRef.current === "IDLE") {
@@ -1823,7 +1966,7 @@ export default function BystanderPage() {
                 : "border-border-subtle bg-surface-2 text-secondary"
             }`}
           >
-            {voicePillText && isCallActive ? voicePillText : copy.stateLabels[callState]}
+            {isCallActive ? UI_PILL_LABELS[callUiState][language] : UI_PILL_LABELS.IDLE[language]}
           </span>
 
           {audioBlocked && isCallActive && (
@@ -1854,16 +1997,18 @@ export default function BystanderPage() {
             </div>
           )}
 
-          {/* Triage Response / Status Region with aria-live="polite" */}
-          <div aria-live="polite" className="mt-4 w-full max-w-sm">
-            <p
-              className={`text-base font-medium text-primary ${
-                isIndicLang ? "leading-[1.6]" : "leading-relaxed"
-              }`}
-            >
-              {statusLine || copy.idleStatus}
-            </p>
-          </div>
+          {/* Triage Response / Status Region (hidden while LISTENING with live transcript so words never appear twice) */}
+          {!(callState === "LISTENING" && interimTranscript) && (
+            <div aria-live="polite" className="mt-4 w-full max-w-sm">
+              <p
+                className={`text-base font-medium text-primary ${
+                  isIndicLang ? "leading-[1.6]" : "leading-relaxed"
+                }`}
+              >
+                {statusLine || copy.idleStatus}
+              </p>
+            </div>
+          )}
 
           {ttsNotice && (
             <p className="mt-3 rounded-full border border-severity-amber-border bg-severity-amber-soft px-3.5 py-1 text-xs font-medium text-severity-amber">

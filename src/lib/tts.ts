@@ -1,11 +1,12 @@
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 import { LanguageCode, TtsStatus } from "@/types/incident";
 
-const EDGE_TIMEOUT_MS = 4500;
+const EDGE_TIMEOUT_MS = 3000;
+const GOOGLE_TTS_TIMEOUT_MS = 2500;
 const MAX_CACHE_SIZE = 50;
 
 export type TtsMimeType = "audio/wav" | "audio/mpeg";
-export type TtsProvider = "gemini" | "edge_neural";
+export type TtsProvider = "gemini" | "edge_neural" | "google_tts";
 
 export interface TtsCacheEntry {
   audioBase64: string;
@@ -62,7 +63,8 @@ export function normalizeForSpeech(
   language: LanguageCode
 ): string {
   let text = raw
-    .replace(/[*_`~#•]/g, "")
+    .replace(/[*_`~#•<>[\]{}]/g, "")
+    .replace(/[—–]/g, ", ")
     .replace(/[\u{1F300}-\u{1FAFF}]/gu, "")
     .replace(/^(Voice|Response|Reply|Tamil|Hindi|English)\s*:\s*/i, "")
     .replace(/\b\d{1,2}\.\d{3,}\s*,\s*\d{1,2}\.\d{3,}\b/g, "")
@@ -181,6 +183,115 @@ export async function synthesizeWithEdgeNeural(
   }
 }
 
+function splitIntoTtsChunks(text: string, maxLen = 180): string[] {
+  const sentences = text
+    .split(/(?<=[.!?।,])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const chunks: string[] = [];
+  let current = "";
+
+  for (const s of sentences) {
+    if (s.length <= maxLen) {
+      if (!current) {
+        current = s;
+      } else if (current.length + 1 + s.length <= maxLen) {
+        current = `${current} ${s}`;
+      } else {
+        chunks.push(current);
+        current = s;
+      }
+    } else {
+      if (current) {
+        chunks.push(current);
+        current = "";
+      }
+      const words = s.split(/\s+/);
+      let part = "";
+      for (const w of words) {
+        if (!part) {
+          part = w.slice(0, maxLen);
+        } else if (part.length + 1 + w.length <= maxLen) {
+          part = `${part} ${w}`;
+        } else {
+          chunks.push(part);
+          part = w.slice(0, maxLen);
+        }
+      }
+      if (part) chunks.push(part);
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.length > 0 ? chunks : [text.slice(0, maxLen)];
+}
+
+export async function synthesizeWithGoogleTts(
+  cleanText: string,
+  language: LanguageCode
+): Promise<TtsCacheEntry | null> {
+  const startedAt = Date.now();
+  const chunks = splitIntoTtsChunks(cleanText, 180);
+  const buffers: Buffer[] = [];
+
+  try {
+    for (const chunk of chunks) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), GOOGLE_TTS_TIMEOUT_MS);
+      try {
+        const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${language}&q=${encodeURIComponent(
+          chunk
+        )}`;
+        const res = await fetch(url, {
+          signal: controller.signal,
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+            Referer: "https://translate.google.com/",
+          },
+        });
+        clearTimeout(timer);
+        if (!res.ok) {
+          throw new Error(`Google TTS HTTP ${res.status}`);
+        }
+        const ab = await res.arrayBuffer();
+        if (ab.byteLength === 0) {
+          throw new Error("Google TTS returned empty chunk");
+        }
+        buffers.push(Buffer.from(ab));
+      } catch (err) {
+        clearTimeout(timer);
+        throw err;
+      }
+    }
+
+    const combined = Buffer.concat(buffers);
+    if (combined.length === 0) return null;
+
+    const latencyMs = Date.now() - startedAt;
+    console.info(
+      JSON.stringify({
+        tag: "TTS",
+        provider: "google_tts",
+        lang: language,
+        chunks: chunks.length,
+        chars: cleanText.length,
+        latencyMs,
+        bytes: combined.length,
+      })
+    );
+
+    return {
+      audioBase64: combined.toString("base64"),
+      mimeType: "audio/mpeg",
+      provider: "google_tts",
+    };
+  } catch (err) {
+    const latencyMs = Date.now() - startedAt;
+    console.error(`[TTS] Google TTS (${language}) failed (${latencyMs}ms):`, err);
+    return null;
+  }
+}
+
 export async function synthesizeSpeechCascade(
   text: string,
   language: LanguageCode
@@ -216,7 +327,7 @@ export async function synthesizeSpeechCascade(
     };
   }
 
-  // 1. Primary: Edge Neural TTS (zero Gemini quota, fast Indian pronunciation)
+  // 1. Primary: Edge Neural TTS (3,000ms strict timeout)
   const edge = await synthesizeWithEdgeNeural(cleanText, language);
   if (edge) {
     setCachedTts(cacheKey, edge);
@@ -224,6 +335,18 @@ export async function synthesizeSpeechCascade(
       audioBase64: edge.audioBase64,
       mimeType: edge.mimeType,
       provider: edge.provider,
+      tts_status: "ok",
+    };
+  }
+
+  // 2. Secondary: Guaranteed real Tamil/Hindi/English Google Translate TTS backup
+  const gtts = await synthesizeWithGoogleTts(cleanText, language);
+  if (gtts) {
+    setCachedTts(cacheKey, gtts);
+    return {
+      audioBase64: gtts.audioBase64,
+      mimeType: gtts.mimeType,
+      provider: gtts.provider,
       tts_status: "ok",
     };
   }

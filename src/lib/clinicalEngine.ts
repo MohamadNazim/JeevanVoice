@@ -624,18 +624,39 @@ RULES:
     },
   ];
 
-  const now = Date.now();
+  const cascadeStart = Date.now();
+  const PER_MODEL_TIMEOUT_MS = 3500;
+  const TOTAL_CASCADE_CAP_MS = 6000;
+
   for (const attempt of attempts) {
+    if (Date.now() - cascadeStart >= TOTAL_CASCADE_CAP_MS) {
+      console.warn("[ClinicalEngine] Total 6s cascade budget exceeded — using deterministic fallback.");
+      break;
+    }
     const cooldown = modelCooldownUntil.get(attempt.model) ?? 0;
-    if (now < cooldown) {
+    if (Date.now() < cooldown) {
       continue;
     }
+    const remaining = Math.max(500, TOTAL_CASCADE_CAP_MS - (Date.now() - cascadeStart));
+    const timeoutMs = Math.min(PER_MODEL_TIMEOUT_MS, remaining);
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
     try {
-      const res = await ai.models.generateContent({
-        model: attempt.model,
-        contents: prompt,
-        config: attempt.config,
-      });
+      const res = await Promise.race([
+        ai.models.generateContent({
+          model: attempt.model,
+          contents: prompt,
+          config: { ...attempt.config, abortSignal: controller.signal },
+        }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error(`Timeout after ${timeoutMs}ms`));
+          }, timeoutMs);
+        }),
+      ]);
+      if (timer) clearTimeout(timer);
 
       const raw = res.text?.trim();
       if (!raw) {

@@ -12,7 +12,7 @@ import { haversineKm } from "@/lib/hospitals";
 import { discoverNearbyHospitals } from "@/lib/hospitalDiscovery";
 import { assignMultipleNearestAvailableAmbulances } from "@/lib/ambulanceFleet";
 
-const OSRM_TIMEOUT_MS = 2500;
+const OSRM_TIMEOUT_MS = 1200;
 
 export function deriveRequiredCapabilities(
   injuries: string[],

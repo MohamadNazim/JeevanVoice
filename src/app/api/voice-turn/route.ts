@@ -22,7 +22,12 @@ import {
   patchIncident,
   saveNewIncident,
 } from "@/lib/incidentStore";
-import { synthesizeSpeechCascade } from "@/lib/tts";
+const DEFERRED_TTS = {
+  audioBase64: null as string | null,
+  mimeType: null as string | null,
+  provider: null as string | null,
+  tts_status: "ok" as const,
+};
 
 // In-flight per-cell spatial mutex (~1.1 km grid cell) to serialize concurrent POSTs
 const cellLocks = new Map<string, Promise<unknown>>();
@@ -199,15 +204,7 @@ export async function POST(req: NextRequest) {
             nextIdx < steps.length - 1
           );
 
-      const tts =
-        modality === "voice"
-          ? await synthesizeSpeechCascade(spokenReply, language)
-          : {
-              audioBase64: null,
-              mimeType: null,
-              provider: null,
-              tts_status: "ok" as const,
-            };
+      const tts = DEFERRED_TTS;
 
       return NextResponse.json({
         turn_intent: "STEP_CONFIRMATION",
@@ -248,15 +245,7 @@ export async function POST(req: NextRequest) {
 
     // 1. GREETING_OR_UNCLEAR -> No incident created
     if (clinical.turn_intent === "GREETING_OR_UNCLEAR" && !activeIncident) {
-      const tts =
-        modality === "voice"
-          ? await synthesizeSpeechCascade(clinical.spoken_response, language)
-          : {
-              audioBase64: null,
-              mimeType: null,
-              provider: null,
-              tts_status: "ok" as const,
-            };
+      const tts = DEFERRED_TTS;
       return NextResponse.json({
         turn_intent: clinical.turn_intent,
         call_stage: "GATHERING_DETAILS" as CallStage,
@@ -288,15 +277,7 @@ export async function POST(req: NextRequest) {
       !clinical.should_dispatch &&
       (body.gathering_turns ?? 0) < 1
     ) {
-      const tts =
-        modality === "voice"
-          ? await synthesizeSpeechCascade(clinical.spoken_response, language)
-          : {
-              audioBase64: null,
-              mimeType: null,
-              provider: null,
-              tts_status: "ok" as const,
-            };
+      const tts = DEFERRED_TTS;
       return NextResponse.json({
         turn_intent: clinical.turn_intent,
         call_stage: "GATHERING_DETAILS" as CallStage,
@@ -411,31 +392,15 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const [patchRes, ttsRes] = await Promise.allSettled([
+      const [patchRes] = await Promise.allSettled([
         patchIncident(activeIncident.id, patch),
-        modality === "voice"
-          ? synthesizeSpeechCascade(clinical.spoken_response, language)
-          : Promise.resolve({
-              audioBase64: null,
-              mimeType: null,
-              provider: null,
-              tts_status: "ok" as const,
-            }),
       ]);
+      const tts = DEFERRED_TTS;
 
       const updatedIncident =
         patchRes.status === "fulfilled" && patchRes.value.incident
           ? patchRes.value.incident
           : { ...activeIncident, ...patch };
-      const tts =
-        ttsRes.status === "fulfilled"
-          ? ttsRes.value
-          : {
-              audioBase64: null,
-              mimeType: null,
-              provider: null,
-              tts_status: "failed" as const,
-            };
 
       const callerDoNow =
         clinical.first_aid_steps.length > 0
@@ -635,15 +600,7 @@ export async function POST(req: NextRequest) {
           ? clinical.guidance_steps
           : localizedDoNowFallback(language);
 
-      const tts =
-        modality === "voice"
-          ? await synthesizeSpeechCascade(dedup.spoken_response!, language)
-          : {
-              audioBase64: null,
-              mimeType: null,
-              provider: null,
-              tts_status: "ok" as const,
-            };
+      const tts = DEFERRED_TTS;
 
       return NextResponse.json({
         turn_intent: clinical.turn_intent,
@@ -681,15 +638,7 @@ export async function POST(req: NextRequest) {
 
     const { saved, newIncident } = lockedResult;
     const spokenForNew = newIncident.spoken_response;
-    const tts =
-      modality === "voice"
-        ? await synthesizeSpeechCascade(spokenForNew, language)
-        : {
-            audioBase64: null,
-            mimeType: null,
-            provider: null,
-            tts_status: "ok" as const,
-          };
+    const tts = DEFERRED_TTS;
 
     const callerDoNow =
       clinical.first_aid_steps.length > 0

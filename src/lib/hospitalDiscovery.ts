@@ -6,7 +6,7 @@ const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
 ];
-const OVERPASS_TIMEOUT_MS = 3500;
+const OVERPASS_TIMEOUT_MS = 1200;
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
 interface CacheEntry {
