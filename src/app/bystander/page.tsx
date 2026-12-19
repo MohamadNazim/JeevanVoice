@@ -17,7 +17,13 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { Incident, LanguageCode, Modality, TtsStatus } from "@/types/incident";
+import {
+  CallStage,
+  Incident,
+  LanguageCode,
+  Modality,
+  TtsStatus,
+} from "@/types/incident";
 import { getSupabaseClient } from "@/lib/supabase";
 import { buildSmsFromIncident, buildSmsPayload } from "@/lib/smsTelemetry";
 import { useAccurateLocation } from "@/hooks/useAccurateLocation";
@@ -36,18 +42,58 @@ type CallState = "IDLE" | "LISTENING" | "THINKING" | "SPEAKING";
 
 interface VoiceTurnApiResponse {
   turn_intent?: string;
+  call_stage?: CallStage;
+  needs_clarification?: boolean;
+  should_dispatch?: boolean;
+  next_step_index?: number;
   incident?: Incident | null;
   deduplicated?: boolean;
   escalated?: boolean;
   spoken_response?: string;
   reply?: string;
   guidance_steps?: string[];
+  do_now?: string[];
+  do_not_do?: string[];
+  next_checkin_prompt?: string;
   audioBase64?: string | null;
   audioMimeType?: string | null;
   tts_provider?: string | null;
   ttsOk?: boolean;
   tts_status?: TtsStatus;
 }
+
+const WELCOME_GREETING: Record<LanguageCode, string> = {
+  en: "Hi, this is JeevanVoice 108 Emergency Assistant. Take a breath—I'm right here with you. Tell me what happened and how many people are hurt.",
+  ta: "வணக்கம், இது ஜீவன்வாய்ஸ் 108 அவசர உதவி. பதற வேண்டாம், நான் உங்களுடன் இருக்கிறேன். என்ன நடந்தது, எத்தனை பேருக்கு காயம் என்று சொல்லுங்கள்.",
+  hi: "नमस्ते, मैं जीवनवॉइस 108 इमरजेंसी असिस्टेंट हूँ। घबराएं नहीं, मैं आपके साथ हूँ। बताइए क्या हुआ और कितने लोग घायल हैं?",
+};
+
+const QUICK_VOICE_CHIPS: Record<
+  LanguageCode,
+  { next: string; worse: string; help: string; stageGathering: string; stageHolding: string }
+> = {
+  en: {
+    next: "Okay, next step",
+    worse: "Condition worsened",
+    help: "Need another instruction",
+    stageGathering: "Gathering Details",
+    stageHolding: "Holding Line · Unit En Route",
+  },
+  ta: {
+    next: "சரி, அடுத்தது",
+    worse: "நிலைமை மோசமாகிறது",
+    help: "வேறொரு உதவி தேவை",
+    stageGathering: "விவரம் சேகரிக்கிறது",
+    stageHolding: "இணைப்பில் · ஆம்புலன்ஸ் வருகிறது",
+  },
+  hi: {
+    next: "ठीक है, अगला कदम",
+    worse: "हालत बिगड़ रही है",
+    help: "एक और निर्देश चाहिए",
+    stageGathering: "विवरण लिया जा रहा है",
+    stageHolding: "लाइन पर · एम्बुलेंस आ रही है",
+  },
+};
 
 interface SpeechRecognitionResultItem {
   0: { transcript: string };
@@ -156,6 +202,9 @@ export default function BystanderPage() {
   >([]);
   const [activeGuidanceSteps, setActiveGuidanceSteps] = useState<string[]>([]);
   const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
+  const [callStage, setCallStage] = useState<CallStage>("GREETING");
+  const [localizedDoNow, setLocalizedDoNow] = useState<string[]>([]);
+  const [localizedDoNotDo, setLocalizedDoNotDo] = useState<string[]>([]);
 
   // Adjust Pin Modal state
   const [pinModalOpen, setPinModalOpen] = useState(false);
@@ -185,6 +234,15 @@ export default function BystanderPage() {
   const recentTurnsRef = useRef(recentTurns);
   const guidanceStepsRef = useRef<string[]>([]);
   const stepIndexRef = useRef<number>(0);
+  const callStageRef = useRef<CallStage>("GREETING");
+  const gatheringTurnsRef = useRef<number>(0);
+  const gatheringPromptedRef = useRef<boolean>(false);
+  const nextCheckinPromptRef = useRef<string | null>(null);
+  const greetingAudioCacheRef = useRef<
+    Partial<Record<LanguageCode, { audioBase64: string; mimeType: string }>>
+  >({});
+  const recognitionActiveRef = useRef<boolean>(false);
+  const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const coachingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ttsAbortRef = useRef<AbortController | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
@@ -216,6 +274,43 @@ export default function BystanderPage() {
   useEffect(() => {
     recentTurnsRef.current = recentTurns;
   }, [recentTurns]);
+
+  useEffect(() => {
+    callStageRef.current = callStage;
+  }, [callStage]);
+
+  // Pre-warm welcome greeting TTS for active language (<300ms instant greeting on call start)
+  useEffect(() => {
+    if (greetingAudioCacheRef.current[language]) return;
+    const controller = new AbortController();
+    fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        text: WELCOME_GREETING[language],
+        language,
+      }),
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const mime = res.headers.get("content-type") || "audio/mpeg";
+        const buf = await res.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        greetingAudioCacheRef.current[language] = {
+          audioBase64: btoa(binary),
+          mimeType: mime,
+        };
+      })
+      .catch(() => {});
+    return () => {
+      controller.abort();
+    };
+  }, [language]);
 
   const broadcastSync = useCallback((updatedIncident?: Incident) => {
     if (typeof window === "undefined" || !("BroadcastChannel" in window)) return;
@@ -392,6 +487,10 @@ export default function BystanderPage() {
       clearTimeout(coachingTimerRef.current);
       coachingTimerRef.current = null;
     }
+    if (restartTimerRef.current) {
+      clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
+    }
     if (ttsAbortRef.current) {
       ttsAbortRef.current.abort();
       ttsAbortRef.current = null;
@@ -561,27 +660,15 @@ export default function BystanderPage() {
       }
       if (!callActiveRef.current) return;
 
+      const stage = callStageRef.current;
       const steps = guidanceStepsRef.current;
       const idx = stepIndexRef.current;
-      if (steps.length === 0 || idx >= steps.length) {
-        const doneNote: Record<LanguageCode, string> = {
-          ta: "கேட்டுக்கொண்டிருக்கிறேன் — ஏதேனும் மாற்றம் இருந்தால் உடனே சொல்லுங்கள்.",
-          hi: "मैं सुन रही हूँ — अगर कोई बदलाव हो तो तुरंत बताएं।",
-          en: "Listening — tell me anytime if anything changes.",
-        };
-        setStatusLine(doneNote[languageRef.current]);
-        return;
-      }
 
-      const delayMs = idx === 0 ? 6000 : 9000;
-      coachingTimerRef.current = setTimeout(async () => {
+      // Helper to fetch TTS + speak a proactive prompt cleanly
+      const speakProactive = async (promptText: string) => {
         if (!callActiveRef.current || callStateRef.current !== "LISTENING") {
           return;
         }
-        const nextText = guidanceStepsRef.current[idx];
-        if (!nextText) return;
-
-        // Abort idle recognition cleanly before speaking next coaching step
         if (recognitionRef.current) {
           try {
             recognitionRef.current.abort();
@@ -589,21 +676,18 @@ export default function BystanderPage() {
             // ignore
           }
           recognitionRef.current = null;
+          recognitionActiveRef.current = false;
         }
-
-        stepIndexRef.current = idx + 1;
-        setCurrentStepIndex(idx + 1);
 
         const controller = new AbortController();
         ttsAbortRef.current = controller;
-
         try {
           const res = await fetch("/api/tts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             signal: controller.signal,
             body: JSON.stringify({
-              text: nextText,
+              text: promptText,
               language: languageRef.current,
             }),
           });
@@ -616,8 +700,7 @@ export default function BystanderPage() {
             for (let i = 0; i < bytes.length; i++) {
               binary += String.fromCharCode(bytes[i]);
             }
-            const b64 = btoa(binary);
-            await speakFn(nextText, languageRef.current, b64, mime, "ok");
+            await speakFn(promptText, languageRef.current, btoa(binary), mime, "ok");
             return;
           }
         } catch {
@@ -627,10 +710,68 @@ export default function BystanderPage() {
             ttsAbortRef.current = null;
           }
         }
-
         if (callActiveRef.current) {
-          await speakFn(nextText, languageRef.current);
+          await speakFn(promptText, languageRef.current);
         }
+      };
+
+      // Case 1: Gathering details (no incident yet) -> gentle 9s prompt once
+      if (stage === "GREETING" || stage === "GATHERING_DETAILS") {
+        if (gatheringPromptedRef.current) return;
+        coachingTimerRef.current = setTimeout(async () => {
+          if (!callActiveRef.current || callStateRef.current !== "LISTENING") return;
+          gatheringPromptedRef.current = true;
+          const gentleAsk: Record<LanguageCode, string> = {
+            ta: "நான் உங்களுடன் தான் இருக்கிறேன் — என்ன நடந்தது என்று சொல்லுங்கள், அல்லது Text தட்டி தட்டச்சு செய்யுங்கள்.",
+            hi: "मैं अभी भी आपके साथ हूँ — बस बताएं क्या हुआ है, या चाहें तो Text मोड इस्तेमाल करें।",
+            en: "I'm still here with you — just tell me what happened or tap Text if it's easier.",
+          };
+          await speakProactive(gentleAsk[languageRef.current]);
+        }, 9000);
+        return;
+      }
+
+      // Case 2: Holding line after all steps delivered -> 22s reassuring check-in loop
+      if (stage === "HOLDING_LINE" || steps.length === 0 || idx >= steps.length) {
+        callStageRef.current = "HOLDING_LINE";
+        setCallStage("HOLDING_LINE");
+        coachingTimerRef.current = setTimeout(async () => {
+          if (!callActiveRef.current || callStateRef.current !== "LISTENING") return;
+          const checkin =
+            nextCheckinPromptRef.current ||
+            (languageRef.current === "ta"
+              ? "நீங்க ரொம்ப நல்லா உதவி செய்றீங்க — 108 ஆம்புலன்ஸ் வந்து கொண்டிருக்கு. ஏதாவது உதவி தேவையா?"
+              : languageRef.current === "hi"
+              ? "आप बहुत अच्छा कर रहे हैं — 108 एम्बुलेंस रास्ते में है। क्या आपको कोई और मदद चाहिए?"
+              : "You're doing great — ambulance 108 is on the way. Is there any other instruction you need, or has anything changed?");
+          await speakProactive(checkin);
+        }, 22000);
+        return;
+      }
+
+      // Case 3: Dispatched coaching -> 9s auto-paced next instruction
+      const delayMs = 9000;
+      coachingTimerRef.current = setTimeout(async () => {
+        if (!callActiveRef.current || callStateRef.current !== "LISTENING") {
+          return;
+        }
+        const nextText = guidanceStepsRef.current[idx];
+        if (!nextText) return;
+
+        const nextStepIdx = idx + 1;
+        stepIndexRef.current = nextStepIdx;
+        setCurrentStepIndex(nextStepIdx);
+        if (nextStepIdx >= guidanceStepsRef.current.length) {
+          callStageRef.current = "HOLDING_LINE";
+          setCallStage("HOLDING_LINE");
+        }
+
+        const prefixed: Record<LanguageCode, string> = {
+          ta: `நான் உங்களுடன் இருக்கிறேன். அடுத்ததாக: ${nextText}`,
+          hi: `मैं यहीं आपके साथ हूँ। अगला कदम: ${nextText}`,
+          en: `I'm still right here with you. Next, ${nextText}`,
+        };
+        await speakProactive(prefixed[languageRef.current]);
       }, delayMs);
     },
     []
@@ -746,6 +887,15 @@ export default function BystanderPage() {
             is_manual_pin: isManualPinRef.current,
             location_name: locationNameRef.current,
             recent_turns: recentTurnsRef.current.slice(-6),
+            conversation_history: recentTurnsRef.current
+              .slice(-10)
+              .map((t) => ({
+                role: t.role === "caller" ? "user" : "assistant",
+                text: t.text,
+              })),
+            call_stage: callStageRef.current,
+            gathering_turns: gatheringTurnsRef.current,
+            current_step_index: stepIndexRef.current,
           }),
         });
 
@@ -756,12 +906,29 @@ export default function BystanderPage() {
           data.spoken_response || data.reply || "108 emergency care is active.";
 
         setRecentTurns((prev) => [
-          ...prev.slice(-6),
+          ...prev.slice(-8),
           { role: "caller", text: transcript },
           { role: "assistant", text: replyText },
         ]);
 
+        if (data.needs_clarification) {
+          gatheringTurnsRef.current += 1;
+          gatheringPromptedRef.current = false;
+          callStageRef.current = "GATHERING_DETAILS";
+          setCallStage("GATHERING_DETAILS");
+        }
+
+        if (data.do_now) setLocalizedDoNow(data.do_now);
+        if (data.do_not_do) setLocalizedDoNotDo(data.do_not_do);
+        if (data.next_checkin_prompt) {
+          nextCheckinPromptRef.current = data.next_checkin_prompt;
+        }
+
         if (data.incident) {
+          gatheringTurnsRef.current = 0;
+          const nextStage = data.call_stage ?? "DISPATCHED_COACHING";
+          callStageRef.current = nextStage;
+          setCallStage(nextStage);
           upsertSessionIncident(data.incident);
           broadcastSync(data.incident);
           if (data.deduplicated) {
@@ -783,9 +950,11 @@ export default function BystanderPage() {
 
         if (data.guidance_steps && data.guidance_steps.length > 0) {
           guidanceStepsRef.current = data.guidance_steps;
-          stepIndexRef.current = 0;
           setActiveGuidanceSteps(data.guidance_steps);
-          setCurrentStepIndex(0);
+          const nextIdx =
+            typeof data.next_step_index === "number" ? data.next_step_index : 0;
+          stepIndexRef.current = nextIdx;
+          setCurrentStepIndex(nextIdx);
         }
 
         await speakResponse(
@@ -815,6 +984,18 @@ export default function BystanderPage() {
 
   const startListening = useCallback(() => {
     if (!callActiveRef.current) return;
+    if (
+      recognitionActiveRef.current ||
+      callStateRef.current === "SPEAKING" ||
+      callStateRef.current === "THINKING"
+    ) {
+      return;
+    }
+
+    if (restartTimerRef.current) {
+      clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
+    }
 
     const win = window as unknown as {
       SpeechRecognition?: new () => SpeechRecognitionLike;
@@ -867,6 +1048,7 @@ export default function BystanderPage() {
       }
       if (isFinal && capturedTranscript && !handledFinal) {
         handledFinal = true;
+        recognitionActiveRef.current = false;
         try {
           recognition.stop();
         } catch {
@@ -877,6 +1059,7 @@ export default function BystanderPage() {
     };
 
     recognition.onerror = (event) => {
+      recognitionActiveRef.current = false;
       if (!callActiveRef.current) return;
       if (
         event.error === "not-allowed" ||
@@ -889,26 +1072,32 @@ export default function BystanderPage() {
     };
 
     recognition.onend = () => {
+      recognitionActiveRef.current = false;
       if (!callActiveRef.current) return;
       if (!handledFinal) {
         if (capturedTranscript) {
           handledFinal = true;
           processVoiceTurn(capturedTranscript);
-        } else {
-          setTimeout(() => {
-            if (callActiveRef.current) {
+        } else if (callStateRef.current === "LISTENING") {
+          restartTimerRef.current = setTimeout(() => {
+            if (
+              callActiveRef.current &&
+              callStateRef.current === "LISTENING" &&
+              !recognitionActiveRef.current
+            ) {
               startListeningRef.current();
             }
-          }, 150);
+          }, 250);
         }
       }
     };
 
     recognitionRef.current = recognition;
     try {
+      recognitionActiveRef.current = true;
       recognition.start();
     } catch {
-      // ignore
+      recognitionActiveRef.current = false;
     }
   }, [processVoiceTurn, stopAllAiSpeech]);
 
@@ -931,13 +1120,21 @@ export default function BystanderPage() {
     setFollowupMessages([]);
     setActiveGuidanceSteps([]);
     setCurrentStepIndex(0);
+    setCallStage("GREETING");
+    setLocalizedDoNow([]);
+    setLocalizedDoNotDo([]);
     guidanceStepsRef.current = [];
     stepIndexRef.current = 0;
+    callStageRef.current = "GREETING";
+    gatheringTurnsRef.current = 0;
+    gatheringPromptedRef.current = false;
+    nextCheckinPromptRef.current = null;
     setStatusLine("");
   }, [endCall]);
 
-  const handleToggleCall = () => {
+  const handleToggleCall = async () => {
     if (callState !== "IDLE") {
+      recognitionActiveRef.current = false;
       endCall();
       return;
     }
@@ -953,12 +1150,75 @@ export default function BystanderPage() {
       setRecentTurns([]);
       setActiveGuidanceSteps([]);
       setCurrentStepIndex(0);
+      setLocalizedDoNow([]);
+      setLocalizedDoNotDo([]);
       guidanceStepsRef.current = [];
       stepIndexRef.current = 0;
     }
+
+    const activeLang = languageRef.current;
     callActiveRef.current = true;
+    callStageRef.current = "GATHERING_DETAILS";
+    setCallStage("GATHERING_DETAILS");
+    gatheringTurnsRef.current = 0;
+    gatheringPromptedRef.current = false;
     startMicEnergyMonitor();
-    startListening();
+
+    // Instant Welcome Greeting (<300ms when pre-warmed)
+    const greetingText = WELCOME_GREETING[activeLang];
+    setCallState("SPEAKING");
+    setStatusLine(greetingText);
+    setRecentTurns([{ role: "assistant", text: greetingText }]);
+
+    const cached = greetingAudioCacheRef.current[activeLang];
+    if (cached) {
+      await speakResponse(
+        greetingText,
+        activeLang,
+        cached.audioBase64,
+        cached.mimeType,
+        "cached"
+      );
+      return;
+    }
+
+    const controller = new AbortController();
+    ttsAbortRef.current = controller;
+    try {
+      const res = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({ text: greetingText, language: activeLang }),
+      });
+      if (!callActiveRef.current) return;
+      if (res.ok) {
+        const mime = res.headers.get("content-type") || "audio/mpeg";
+        const buf = await res.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        const b64 = btoa(binary);
+        greetingAudioCacheRef.current[activeLang] = {
+          audioBase64: b64,
+          mimeType: mime,
+        };
+        await speakResponse(greetingText, activeLang, b64, mime, "ok");
+        return;
+      }
+    } catch {
+      // aborted or failed
+    } finally {
+      if (ttsAbortRef.current === controller) {
+        ttsAbortRef.current = null;
+      }
+    }
+
+    if (callActiveRef.current) {
+      await speakResponse(greetingText, activeLang);
+    }
   };
 
   // Instant Barge-In when tapping the orb while SPEAKING (or start when IDLE)
@@ -1001,6 +1261,13 @@ export default function BystanderPage() {
           is_manual_pin: isManualPin,
           location_name: locationName,
           recent_turns: recentTurns.slice(-6),
+          conversation_history: recentTurns.slice(-10).map((t) => ({
+            role: t.role === "caller" ? "user" : "assistant",
+            text: t.text,
+          })),
+          call_stage: callStage,
+          gathering_turns: gatheringTurnsRef.current,
+          current_step_index: currentStepIndex,
         }),
       });
       const data = (await res.json()) as VoiceTurnApiResponse;
@@ -1008,11 +1275,11 @@ export default function BystanderPage() {
 
       if (replyText) {
         setRecentTurns((prev) => [
-          ...prev.slice(-6),
+          ...prev.slice(-8),
           { role: "caller", text: query },
           { role: "assistant", text: replyText },
         ]);
-        if (activeIncident) {
+        if (activeIncident || data.needs_clarification) {
           setFollowupMessages((prev) => [
             ...prev,
             { role: "assistant", text: replyText },
@@ -1020,7 +1287,19 @@ export default function BystanderPage() {
         }
       }
 
+      if (data.needs_clarification) {
+        gatheringTurnsRef.current += 1;
+        setCallStage("GATHERING_DETAILS");
+      }
+      if (data.do_now) setLocalizedDoNow(data.do_now);
+      if (data.do_not_do) setLocalizedDoNotDo(data.do_not_do);
+      if (data.guidance_steps && data.guidance_steps.length > 0) {
+        setActiveGuidanceSteps(data.guidance_steps);
+      }
+
       if (data.incident) {
+        gatheringTurnsRef.current = 0;
+        setCallStage(data.call_stage ?? "DISPATCHED_COACHING");
         upsertSessionIncident(data.incident);
         broadcastSync(data.incident);
         if (data.deduplicated) {
@@ -1419,17 +1698,19 @@ export default function BystanderPage() {
                 </span>
                 <div className="flex items-center gap-1.5">
                   <span className="font-mono-telemetry text-[10px] text-secondary">
-                    Step {Math.min(currentStepIndex + 1, activeGuidanceSteps.length)} of{" "}
-                    {activeGuidanceSteps.length}
+                    {callStage === "HOLDING_LINE"
+                      ? QUICK_VOICE_CHIPS[language].stageHolding
+                      : `Step ${Math.min(
+                          currentStepIndex + 1,
+                          activeGuidanceSteps.length
+                        )} of ${activeGuidanceSteps.length}`}
                   </span>
                   <div className="flex items-center gap-1">
                     {activeGuidanceSteps.map((_, idx) => (
                       <span
                         key={idx}
                         className={`h-1.5 w-1.5 rounded-full transition ${
-                          idx <= currentStepIndex
-                            ? "bg-info"
-                            : "bg-white/20"
+                          idx <= currentStepIndex ? "bg-info" : "bg-white/20"
                         }`}
                       />
                     ))}
@@ -1447,6 +1728,24 @@ export default function BystanderPage() {
                   ]
                 }
               </p>
+              {isCallActive && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {[
+                    QUICK_VOICE_CHIPS[language].next,
+                    QUICK_VOICE_CHIPS[language].worse,
+                    QUICK_VOICE_CHIPS[language].help,
+                  ].map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => processVoiceTurn(chip)}
+                      className="rounded-full border border-border-subtle bg-surface-1 px-2.5 py-1 text-[11px] font-medium text-secondary transition hover:border-info-border hover:text-primary"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </main>
@@ -1467,7 +1766,8 @@ export default function BystanderPage() {
             </div>
           ) : (
             <div className="space-y-3 overflow-y-auto">
-              {activeIncident && activeIncident.cautions.length > 0 && (
+              {activeIncident &&
+                (localizedDoNotDo.length > 0 || activeIncident.cautions.length > 0) && (
                 <div className="rounded-2xl border border-severity-red-border bg-white p-4 text-surface-1 shadow-lg">
                   <div className="mb-2 flex items-center gap-2 text-xs font-bold tracking-wider text-severity-red">
                     <ShieldAlert className="h-4 w-4 shrink-0" />
@@ -1478,7 +1778,10 @@ export default function BystanderPage() {
                       isIndicLang ? "leading-[1.6]" : "leading-relaxed"
                     }`}
                   >
-                    {activeIncident.cautions.map((c, idx) => (
+                    {(localizedDoNotDo.length > 0
+                      ? localizedDoNotDo
+                      : activeIncident.cautions
+                    ).map((c, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-severity-red" />
                         <span>{c}</span>
@@ -1488,7 +1791,8 @@ export default function BystanderPage() {
                 </div>
               )}
 
-              {activeIncident && activeIncident.first_aid_steps.length > 0 && (
+              {activeIncident &&
+                (localizedDoNow.length > 0 || activeIncident.first_aid_steps.length > 0) && (
                 <div className="rounded-2xl border border-severity-green-border bg-white p-4 text-surface-1 shadow-lg">
                   <div className="mb-2 flex items-center gap-2 text-xs font-bold tracking-wider text-[#15803D]">
                     <Check className="h-4 w-4 shrink-0" />
@@ -1499,7 +1803,10 @@ export default function BystanderPage() {
                       isIndicLang ? "leading-[1.6]" : "leading-relaxed"
                     }`}
                   >
-                    {activeIncident.first_aid_steps.map((step, idx) => (
+                    {(localizedDoNow.length > 0
+                      ? localizedDoNow
+                      : activeIncident.first_aid_steps
+                    ).map((step, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-severity-green" />
                         <span>{step}</span>
@@ -1740,7 +2047,7 @@ export default function BystanderPage() {
               <h2 className="text-base font-semibold">2G SMS Telemetry</h2>
               <button
                 type="button"
-                aria-label="Close SMS modal"
+                aria-label="Close"
                 onClick={() => setSmsOpen(false)}
                 className="flex h-11 w-11 items-center justify-center rounded-full text-secondary hover:bg-surface-2 hover:text-primary"
               >

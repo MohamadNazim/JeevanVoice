@@ -126,7 +126,14 @@ export type TurnIntent =
   | "NEW_DISTINCT_INCIDENT"
   | "UPDATE_CURRENT_INCIDENT"
   | "FOLLOWUP_QUESTION"
-  | "STATUS_CHECK";
+  | "STATUS_CHECK"
+  | "STEP_CONFIRMATION";
+
+export type CallStage =
+  | "GREETING"
+  | "GATHERING_DETAILS"
+  | "DISPATCHED_COACHING"
+  | "HOLDING_LINE";
 
 export interface ClinicalFlags {
   unconscious: boolean;
@@ -142,6 +149,8 @@ export interface ClinicalFlags {
 
 export interface ClinicalEngineOutput {
   turn_intent: TurnIntent;
+  needs_clarification?: boolean;
+  should_dispatch?: boolean;
   severity: Severity;
   victim_count: number;
   accident_signature: string;
@@ -151,6 +160,7 @@ export interface ClinicalEngineOutput {
   cautions: string[];
   first_aid_steps: string[];
   guidance_steps: string[];
+  next_checkin_prompt?: string;
   new_advice_keys: string[];
   spoken_response: string;
 }
@@ -225,6 +235,10 @@ export interface VoiceTurnRequest {
   is_manual_pin?: boolean;
   location_name?: string | null;
   recent_turns?: { role: "caller" | "assistant"; text: string }[];
+  conversation_history?: { role: "assistant" | "user"; text: string }[];
+  call_stage?: CallStage;
+  gathering_turns?: number;
+  current_step_index?: number;
 }
 
 export interface TriageRequest {

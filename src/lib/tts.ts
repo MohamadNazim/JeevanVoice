@@ -1,10 +1,10 @@
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 import { LanguageCode, TtsStatus } from "@/types/incident";
 
-const TTS_MODELS = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"] as const;
-const TTS_TIMEOUT_MS = 8000;
-const EDGE_TIMEOUT_MS = 5000;
-const MAX_CACHE_SIZE = 50;
+const TTS_MODELS = ["gemini-3.8-flash-lite-tts"] as const;
+const TTS_TIMEOUT_MS = 2500;
+const EDGE_TIMEOUT_MS = 4000;
+const MAX_CACHE_SIZE = 100;
 const COOLDOWN_MS = 60_000;
 
 export type TtsMimeType = "audio/wav" | "audio/mpeg";
@@ -171,7 +171,7 @@ async function synthesizeWithGemini(
       const latencyMs = Date.now() - startedAt;
 
       if (!res.ok) {
-        if (res.status === 429) {
+        if (res.status === 429 || res.status === 503) {
           rateLimitedCount += 1;
         }
         const errBody = await res.text().catch(() => "");
@@ -227,6 +227,9 @@ async function synthesizeWithGemini(
       };
     } catch (err) {
       const latencyMs = Date.now() - startedAt;
+      if (err instanceof Error && err.name === "AbortError") {
+        rateLimitedCount += 1;
+      }
       console.error(`[TTS] ${model} failed (${latencyMs}ms):`, err);
     } finally {
       clearTimeout(timer);
@@ -235,7 +238,7 @@ async function synthesizeWithGemini(
 
   if (rateLimitedCount >= TTS_MODELS.length) {
     ttsCooldownUntil = Date.now() + COOLDOWN_MS;
-    console.warn("[TTS] Gemini TTS 429 — entering 60s cooldown, falling back to Edge Neural.");
+    console.warn("[TTS] Gemini TTS unavailable/429/timeout — entering 60s cooldown, falling back to Edge Neural.");
   }
 
   return { entry: null, rateLimited: rateLimitedCount > 0 };
