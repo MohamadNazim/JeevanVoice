@@ -68,6 +68,12 @@ const WELCOME_GREETING: Record<LanguageCode, string> = {
   hi: "नमस्ते, मैं जीवनवॉइस 108 इमरजेंसी असिस्टेंट हूँ। घबराइए मत, मैं आपके साथ हूँ। बताइए क्या हुआ और कितने लोग घायल हैं?",
 };
 
+const LISTEN_PILL: Record<LanguageCode, string> = {
+  ta: "உங்களைக் கவனிக்கிறேன்... பேசுங்கள்",
+  en: "Listening to you... Speak now",
+  hi: "आपको सुन रहा हूँ... बोलिए",
+};
+
 const QUICK_VOICE_CHIPS: Record<
   LanguageCode,
   { next: string; worse: string; help: string; stageGathering: string; stageHolding: string }
@@ -207,6 +213,8 @@ export default function BystanderPage() {
   const [localizedDoNotDo, setLocalizedDoNotDo] = useState<string[]>([]);
   const [audioBlocked, setAudioBlocked] = useState<boolean>(false);
   const [voicePillText, setVoicePillText] = useState<string | null>(null);
+  const [interimTranscript, setInterimTranscript] = useState<string>("");
+  const [micLevel, setMicLevel] = useState<number>(0);
 
   // Adjust Pin Modal state
   const [pinModalOpen, setPinModalOpen] = useState(false);
@@ -246,6 +254,9 @@ export default function BystanderPage() {
   const greetingBlobUrlsRef = useRef<Partial<Record<LanguageCode, string>>>({});
   const sharedAudioRef = useRef<HTMLAudioElement | null>(null);
   const activeIncidentRef = useRef<Incident | null>(null);
+  const activeSpeechResolveRef = useRef<(() => void) | null>(null);
+  const speechWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastAiUtteranceRef = useRef<string>("");
   const recognitionActiveRef = useRef<boolean>(false);
   const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const coachingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -516,6 +527,15 @@ export default function BystanderPage() {
       ttsAbortRef.current.abort();
       ttsAbortRef.current = null;
     }
+    if (speechWatchdogRef.current) {
+      clearTimeout(speechWatchdogRef.current);
+      speechWatchdogRef.current = null;
+    }
+    if (activeSpeechResolveRef.current) {
+      const resolve = activeSpeechResolveRef.current;
+      activeSpeechResolveRef.current = null;
+      resolve();
+    }
   }, []);
 
   const stopMicEnergyMonitor = useCallback(() => {
@@ -604,10 +624,14 @@ export default function BystanderPage() {
             const now = performance.now();
             if (speechAboveSinceRef.current === null) {
               speechAboveSinceRef.current = now;
-            } else if (now - speechAboveSinceRef.current >= 220) {
-              // Sustained human speech detected -> instant barge-in
+            } else if (now - speechAboveSinceRef.current >= 150) {
+              // Sustained human speech detected -> instant barge-in (<150ms)
               speechAboveSinceRef.current = null;
               stopAllAiSpeech();
+              callStateRef.current = "LISTENING";
+              setCallState("LISTENING");
+              setVoicePillText(LISTEN_PILL[languageRef.current]);
+              setStatusLine("");
               startListeningRef.current();
               return;
             }
@@ -616,6 +640,16 @@ export default function BystanderPage() {
           }
         } else {
           speechAboveSinceRef.current = null;
+          if (callStateRef.current === "LISTENING") {
+            analyser.getByteTimeDomainData(data);
+            let sumSq = 0;
+            for (let i = 0; i < data.length; i++) {
+              const norm = (data[i] - 128) / 128;
+              sumSq += norm * norm;
+            }
+            const lvl = Math.min(1, Math.sqrt(sumSq / data.length) * 10);
+            setMicLevel((prev) => (Math.abs(prev - lvl) > 0.06 ? lvl : prev));
+          }
         }
         micMonitorRafRef.current = requestAnimationFrame(checkEnergy);
       };
@@ -752,11 +786,11 @@ export default function BystanderPage() {
         return;
       }
 
-      // Case 2: Holding line after all steps delivered -> 18s reassuring check-in loop
+      // Case 2: Holding line after all steps delivered -> 20s reassuring check-in loop
       if (stage === "HOLDING_LINE" || steps.length === 0 || idx >= steps.length) {
         callStageRef.current = "HOLDING_LINE";
         setCallStage("HOLDING_LINE");
-        setVoicePillText("Holding Line · Checking in every 18s");
+        setVoicePillText("Holding Line · Checking in every 20s");
         coachingTimerRef.current = setTimeout(async () => {
           if (!callActiveRef.current || callStateRef.current !== "LISTENING") return;
           const inc = activeIncidentRef.current;
@@ -764,18 +798,18 @@ export default function BystanderPage() {
           const eta = inc?.assigned_ambulance?.pickup_eta_mins ?? inc?.eta_minutes ?? 6;
           const checkin =
             languageRef.current === "ta"
-              ? `நீங்க ரொம்ப நல்லா உதவி செய்றீங்க. ${unitCount} ஆம்புலன்ஸ் வந்து கொண்டிருக்கு, முதல் ஆம்புலன்ஸ் சுமார் ${eta} நிமிடங்களில் வரும். யாருக்காவது நிலைமை மாறுதா?`
+              ? `${unitCount} ஆம்புலன்ஸ் வந்து கொண்டிருக்கு, முதல் ஆம்புலன்ஸ் சுமார் ${eta} நிமிடங்களில் வரும். யாருக்காவது நிலைமை மாறுதா, இல்லை வேற உதவி தேவையா?`
               : languageRef.current === "hi"
-              ? `आप बहुत अच्छा कर रहे हैं। ${unitCount} एम्बुलेंस रास्ते में हैं, पहली यूनिट लगभग ${eta} मिनट में पहुंचेगी। क्या किसी की हालत बदल रही है?`
-              : `You're doing great. ${unitCount} ambulance${unitCount > 1 ? "s are" : " is"} on the way, first unit in about ${eta} minutes. Is anyone's condition changing, or do you need any other instruction?`;
+              ? `${unitCount} एम्बुलेंस रास्ते में हैं, पहली यूनिट लगभग ${eta} मिनट में पहुंचेगी। क्या किसी की हालत बदल रही है या कोई मदद चाहिए?`
+              : `${unitCount} ambulance${unitCount > 1 ? "s are" : " is"} on the way, first unit in about ${eta} minutes. Is anyone's condition changing, or do you need any other instruction?`;
           await speakProactive(checkin);
-        }, 18000);
+        }, 20000);
         return;
       }
 
-      // Case 3: Dispatched coaching -> 8s auto-paced next instruction
-      const delayMs = 8000;
-      setVoicePillText(`Next instruction in 8s...`);
+      // Case 3: Dispatched coaching -> 9s auto-paced next instruction
+      const delayMs = 9000;
+      setVoicePillText(`Next instruction in 9s...`);
       coachingTimerRef.current = setTimeout(async () => {
         if (!callActiveRef.current || callStateRef.current !== "LISTENING") {
           return;
@@ -816,71 +850,87 @@ export default function BystanderPage() {
         clearTimeout(coachingTimerRef.current);
         coachingTimerRef.current = null;
       }
+      lastAiUtteranceRef.current = text;
       setCallState("SPEAKING");
       setStatusLine(text);
       setTtsNotice(null);
       setAudioBlocked(false);
 
-      // 300ms echo-guard delay before reopening microphone + scheduling next calm coaching step
-      const resumeWithEchoGuard = () => {
-        setTimeout(() => {
-          if (callActiveRef.current) {
-            callStateRef.current = "LISTENING";
-            setCallState("LISTENING");
-            setVoicePillText("Listening to You...");
-            startListeningRef.current();
-            scheduleNextCoachingStep(speakResponse);
-          } else {
-            callStateRef.current = "IDLE";
-            setCallState("IDLE");
-            setVoicePillText(null);
+      // Abortable speech promise + hard watchdog timeout so barge-in or missed onended NEVER hangs
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          if (speechWatchdogRef.current) {
+            clearTimeout(speechWatchdogRef.current);
+            speechWatchdogRef.current = null;
           }
-        }, 300);
-      };
+          if (activeSpeechResolveRef.current === finish) {
+            activeSpeechResolveRef.current = null;
+          }
+          resolve();
+        };
+        activeSpeechResolveRef.current = finish;
 
-      if (!audioBase64) {
-        if (
-          typeof window !== "undefined" &&
-          "speechSynthesis" in window &&
-          callActiveRef.current
-        ) {
-          window.speechSynthesis.cancel();
-          const utterance = new SpeechSynthesisUtterance(text);
-          utterance.lang = SPEECH_LANG[lang];
-          utterance.rate = 0.96;
-          utterance.onend = resumeWithEchoGuard;
-          utterance.onerror = resumeWithEchoGuard;
-          window.speechSynthesis.speak(utterance);
+        const maxMs = Math.min(18000, Math.max(5000, text.length * 140));
+        speechWatchdogRef.current = setTimeout(finish, maxMs);
+
+        const resumeWithEchoGuard = () => {
+          finish();
+          setTimeout(() => {
+            if (callActiveRef.current) {
+              callStateRef.current = "LISTENING";
+              setCallState("LISTENING");
+              setVoicePillText(LISTEN_PILL[languageRef.current]);
+              startListeningRef.current();
+              scheduleNextCoachingStep(speakResponse);
+            } else {
+              callStateRef.current = "IDLE";
+              setCallState("IDLE");
+              setVoicePillText(null);
+            }
+          }, 300);
+        };
+
+        if (!audioBase64) {
+          if (
+            typeof window !== "undefined" &&
+            "speechSynthesis" in window &&
+            callActiveRef.current
+          ) {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = SPEECH_LANG[lang];
+            utterance.rate = 0.96;
+            utterance.onend = resumeWithEchoGuard;
+            utterance.onerror = resumeWithEchoGuard;
+            window.speechSynthesis.speak(utterance);
+            return;
+          }
+          setTimeout(resumeWithEchoGuard, 1200);
           return;
         }
 
-        setTimeout(resumeWithEchoGuard, 1200);
-        return;
-      }
-
-      try {
         const mime = audioMimeType || "audio/wav";
         const dataUri = `data:${mime};base64,${audioBase64}`;
         const audio = sharedAudioRef.current ?? new Audio();
         audio.src = dataUri;
         audioRef.current = audio;
-
         audio.onended = () => {
           audioRef.current = null;
           resumeWithEchoGuard();
         };
-
         audio.onerror = () => {
           audioRef.current = null;
           resumeWithEchoGuard();
         };
-
-        await audio.play();
-      } catch {
-        setAudioBlocked(true);
-        setTtsNotice("Voice playback blocked — tap Unmute");
-        setTimeout(resumeWithEchoGuard, 1500);
-      }
+        audio.play().catch(() => {
+          setAudioBlocked(true);
+          setTtsNotice("Voice playback blocked — tap Unmute");
+          setTimeout(resumeWithEchoGuard, 1200);
+        });
+      });
     },
     []
   );
@@ -911,7 +961,7 @@ export default function BystanderPage() {
             location_name: locationNameRef.current,
             recent_turns: recentTurnsRef.current.slice(-6),
             conversation_history: recentTurnsRef.current
-              .slice(-10)
+              .slice(-12)
               .map((t) => ({
                 role: t.role === "caller" ? "user" : "assistant",
                 text: t.text,
@@ -919,6 +969,7 @@ export default function BystanderPage() {
             call_stage: callStageRef.current,
             gathering_turns: gatheringTurnsRef.current,
             current_step_index: stepIndexRef.current,
+            last_ai_utterance: lastAiUtteranceRef.current,
           }),
         });
 
@@ -1034,8 +1085,10 @@ export default function BystanderPage() {
     }
 
     const activeLang = languageRef.current;
+    callStateRef.current = "LISTENING";
     setCallState("LISTENING");
-    setStatusLine(UI_COPY[activeLang].listeningStatus);
+    setVoicePillText(LISTEN_PILL[activeLang]);
+    setInterimTranscript("");
 
     const recognition = new SpeechRec();
     recognition.lang = SPEECH_LANG[activeLang];
@@ -1049,7 +1102,10 @@ export default function BystanderPage() {
     recognition.onspeechstart = () => {
       if (callStateRef.current === "SPEAKING") {
         stopAllAiSpeech();
+        callStateRef.current = "LISTENING";
         setCallState("LISTENING");
+        setVoicePillText(LISTEN_PILL[languageRef.current]);
+        setStatusLine("");
       }
     };
 
@@ -1067,11 +1123,13 @@ export default function BystanderPage() {
       }
       capturedTranscript = combined.trim();
       if (capturedTranscript) {
+        setInterimTranscript(capturedTranscript);
         setStatusLine(capturedTranscript);
       }
       if (isFinal && capturedTranscript && !handledFinal) {
         handledFinal = true;
         recognitionActiveRef.current = false;
+        setInterimTranscript("");
         try {
           recognition.stop();
         } catch {
@@ -1224,18 +1282,31 @@ export default function BystanderPage() {
     startMicEnergyMonitor();
 
     const greetingText = WELCOME_GREETING[activeLang];
+    lastAiUtteranceRef.current = greetingText;
+    callStateRef.current = "SPEAKING";
     setCallState("SPEAKING");
     setStatusLine(greetingText);
     setVoicePillText("Speaking Greeting...");
     setAudioBlocked(false);
+    setInterimTranscript("");
     setRecentTurns([{ role: "assistant", text: greetingText }]);
 
+    let greetingDone = false;
     const onGreetingDone = () => {
+      if (greetingDone) return;
+      greetingDone = true;
+      if (speechWatchdogRef.current) {
+        clearTimeout(speechWatchdogRef.current);
+        speechWatchdogRef.current = null;
+      }
+      if (activeSpeechResolveRef.current === onGreetingDone) {
+        activeSpeechResolveRef.current = null;
+      }
       setTimeout(() => {
         if (callActiveRef.current) {
           callStateRef.current = "LISTENING";
           setCallState("LISTENING");
-          setVoicePillText("Listening to You...");
+          setVoicePillText(LISTEN_PILL[languageRef.current]);
           startListeningRef.current();
           scheduleNextCoachingStep(speakResponse);
         } else {
@@ -1243,8 +1314,13 @@ export default function BystanderPage() {
           setCallState("IDLE");
           setVoicePillText(null);
         }
-      }, 300);
+      }, 250);
     };
+    activeSpeechResolveRef.current = onGreetingDone;
+    speechWatchdogRef.current = setTimeout(
+      onGreetingDone,
+      Math.min(18000, Math.max(5000, greetingText.length * 140))
+    );
 
     const speakWithBrowserFallback = () => {
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -1285,12 +1361,16 @@ export default function BystanderPage() {
     speakWithBrowserFallback();
   };
 
-  // Instant Barge-In when tapping the orb while SPEAKING (or start when IDLE)
+  // Instant Barge-In (<150ms) when tapping the orb while SPEAKING (or start when IDLE)
   const handleOrbTap = () => {
-    if (callState === "SPEAKING" && callActiveRef.current) {
+    if (callStateRef.current === "SPEAKING" && callActiveRef.current) {
       stopAllAiSpeech();
+      callStateRef.current = "LISTENING";
+      setCallState("LISTENING");
+      setVoicePillText(LISTEN_PILL[languageRef.current]);
+      setStatusLine("");
       startListening();
-    } else if (callState === "IDLE") {
+    } else if (callStateRef.current === "IDLE") {
       handleToggleCall();
     }
   };
@@ -1640,7 +1720,10 @@ export default function BystanderPage() {
           <div className="relative flex items-center justify-center">
             {callState === "LISTENING" && (
               <>
-                <span className="animate-pulse-ring pointer-events-none absolute h-44 w-44 rounded-full border border-info/50" />
+                <span
+                  className="pointer-events-none absolute h-44 w-44 rounded-full border border-info/50 transition-transform duration-100"
+                  style={{ transform: `scale(${1 + micLevel * 0.18})` }}
+                />
                 <span
                   className="animate-pulse-ring pointer-events-none absolute h-36 w-36 rounded-full border border-info/35"
                   style={{ animationDelay: "0.6s" }}
@@ -1759,6 +1842,18 @@ export default function BystanderPage() {
           {/* Reusable audio element unlocked inside click gesture */}
           <audio ref={sharedAudioRef} playsInline className="hidden" />
 
+          {/* Live User Speech Box (streams interimTranscript while speaking) */}
+          {isCallActive && interimTranscript && (
+            <div className="mt-3 w-full max-w-sm rounded-2xl border border-info-border bg-info-soft/40 px-3.5 py-2 text-left">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-info">
+                You (Live)
+              </div>
+              <p className="mt-0.5 text-sm font-medium text-primary">
+                {interimTranscript}
+              </p>
+            </div>
+          )}
+
           {/* Triage Response / Status Region with aria-live="polite" */}
           <div aria-live="polite" className="mt-4 w-full max-w-sm">
             <p
@@ -1774,6 +1869,24 @@ export default function BystanderPage() {
             <p className="mt-3 rounded-full border border-severity-amber-border bg-severity-amber-soft px-3.5 py-1 text-xs font-medium text-severity-amber">
               {ttsNotice}
             </p>
+          )}
+
+          {/* Mini Live Conversation Feed (latest user utterance + latest AI reply) */}
+          {isCallActive && recentTurns.length > 0 && (
+            <div className="mt-3 w-full max-w-sm space-y-1.5 rounded-2xl border border-border-subtle bg-surface-2/70 p-3 text-left text-xs">
+              {recentTurns.slice(-2).map((turn, tIdx) => (
+                <div key={tIdx} className="leading-relaxed">
+                  <span
+                    className={`font-bold ${
+                      turn.role === "caller" ? "text-info" : "text-severity-green"
+                    }`}
+                  >
+                    {turn.role === "caller" ? "You: " : "108 AI: "}
+                  </span>
+                  <span className="text-secondary">{turn.text}</span>
+                </div>
+              ))}
+            </div>
           )}
 
           {/* Clean Live Guidance Card beneath Voice Orb */}

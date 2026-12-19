@@ -11,7 +11,10 @@ import {
   isStepConfirmation,
   runClinicalEngine,
 } from "@/lib/clinicalEngine";
-import { matchHospitalForIncident } from "@/lib/hospitalMatcher";
+import {
+  computeRequiredAmbulances,
+  matchHospitalForIncident,
+} from "@/lib/hospitalMatcher";
 import { checkCrossCallerDeduplication } from "@/lib/deduplication";
 import {
   getIncidentById,
@@ -239,6 +242,8 @@ export async function POST(req: NextRequest) {
       conversationHistory: body.conversation_history,
       callStage: body.call_stage,
       gatheringTurns: body.gathering_turns,
+      currentStepIndex: body.current_step_index,
+      lastAiUtterance: body.last_ai_utterance,
     });
 
     // 1. GREETING_OR_UNCLEAR -> No incident created
@@ -316,13 +321,8 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 2. FOLLOWUP_QUESTION / UPDATE_CURRENT_INCIDENT / STATUS_CHECK on active incident
-    if (
-      activeIncident &&
-      (clinical.turn_intent === "FOLLOWUP_QUESTION" ||
-        clinical.turn_intent === "UPDATE_CURRENT_INCIDENT" ||
-        clinical.turn_intent === "STATUS_CHECK")
-    ) {
+    // 2. Active Incident Mid-Call Routing (Q&A, Symptom Update, Escalation — NEVER re-dispatch unless NEW_DISTINCT_INCIDENT)
+    if (activeIncident && clinical.turn_intent !== "NEW_DISTINCT_INCIDENT") {
       const mergedAdvised = Array.from(
         new Set([
           ...(activeIncident.already_advised ?? []),
@@ -339,15 +339,27 @@ export async function POST(req: NextRequest) {
         new Set([...activeIncident.first_aid_steps, ...clinical.first_aid_steps])
       );
 
+      const isUpdate = clinical.turn_intent === "UPDATE_CURRENT_INCIDENT";
+      const nextVictims = isUpdate
+        ? Math.max(activeIncident.victim_count, clinical.victim_count)
+        : activeIncident.victim_count;
       const escalatedToRed =
-        clinical.severity === "RED" && activeIncident.severity !== "RED";
+        isUpdate &&
+        clinical.severity === "RED" &&
+        activeIncident.severity !== "RED";
+      const finalSeverity = escalatedToRed ? "RED" : activeIncident.severity;
+
       const patch: Partial<Incident> = {
         already_advised: mergedAdvised,
         injuries: mergedInjuries,
         cautions: mergedCautions,
         first_aid_steps: mergedSteps,
-        guidance_steps: clinical.guidance_steps,
+        guidance_steps:
+          isUpdate && clinical.guidance_steps.length > 0
+            ? clinical.guidance_steps
+            : activeIncident.guidance_steps ?? clinical.guidance_steps,
         spoken_response: clinical.spoken_response,
+        ...(isUpdate ? { victim_count: nextVictims } : {}),
         ...(escalatedToRed
           ? {
               severity: "RED",
@@ -356,6 +368,48 @@ export async function POST(req: NextRequest) {
             }
           : {}),
       };
+
+      // If caller updated victim count or severity requiring more ambulances, allocate deficit
+      if (isUpdate && activeIncident.latitude !== null && activeIncident.longitude !== null) {
+        const existingUnits =
+          activeIncident.assigned_units && activeIncident.assigned_units.length > 0
+            ? activeIncident.assigned_units
+            : activeIncident.assigned_ambulance
+            ? [activeIncident.assigned_ambulance]
+            : [];
+        const capInfo = computeRequiredAmbulances({
+          victimCount: nextVictims,
+          criticalVictimCount: clinical.critical_victim_count,
+          severity: finalSeverity,
+        });
+        const deficit = Math.max(0, capInfo.required_ambulances - existingUnits.length);
+        if (deficit > 0) {
+          const extra = await matchHospitalForIncident({
+            incidentId: activeIncident.id,
+            latitude: activeIncident.latitude,
+            longitude: activeIncident.longitude,
+            severity: finalSeverity,
+            injuries: mergedInjuries,
+            clinicalFlags: {
+              ...(activeIncident.clinical_flags ?? {}),
+              ...clinical.clinical_flags,
+            },
+            victimCount: nextVictims,
+            criticalVictimCount: clinical.critical_victim_count,
+            additionalUnitsNeeded: deficit,
+          });
+          if (extra.assigned_units && extra.assigned_units.length > 0) {
+            const seen = new Set(existingUnits.map((u) => u.unit_id));
+            const combined = [
+              ...existingUnits,
+              ...extra.assigned_units.filter((u) => !seen.has(u.unit_id)),
+            ];
+            patch.assigned_units = combined;
+            patch.required_ambulances = combined.length;
+            patch.is_mci = capInfo.is_mci || combined.length >= 3;
+          }
+        }
+      }
 
       const [patchRes, ttsRes] = await Promise.allSettled([
         patchIncident(activeIncident.id, patch),

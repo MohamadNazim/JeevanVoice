@@ -252,6 +252,7 @@ export interface VoiceTurnRequest {
   call_stage?: CallStage;
   gathering_turns?: number;
   current_step_index?: number;
+  last_ai_utterance?: string;
 }
 
 export interface TriageRequest {

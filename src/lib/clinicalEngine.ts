@@ -14,7 +14,10 @@ const modelCooldownUntil = new Map<string, number>();
 const WORD_NUMBERS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5,
   six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-  "ஒரு": 1, "இரண்டு": 2, "மூன்று": 3, "நான்கு": 4, "ஐந்து": 5, "பத்து": 10,
+  "ஒரு": 1, "இரண்டு": 2, "ரெண்டு": 2, "மூன்று": 3, "மூணு": 3,
+  "நான்கு": 4, "நாலு": 4, "ஐந்து": 5, "அஞ்சு": 5, "ஆறு": 6,
+  "ஏழு": 7, "எட்டு": 8, "ஒன்பது": 9, "பத்து": 10,
+  rendu: 2, moonu: 3, naalu: 4, anju: 5, paththu: 10,
   "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "दस": 10,
 };
 
@@ -200,14 +203,98 @@ function isPureGreetingOrPrank(text: string): boolean {
 function isVagueReport(text: string): boolean {
   const lower = text.toLowerCase();
   const hasDetail =
-    /(unconscious|fainted|bleed|blood|head|spine|neck|chest|burn|breath|fracture|broken|trapped|dead|serious|severe|critical|minor|cut|scrape|two|three|four|five|\d+|பலத்த|ரத்தம்|தலை|மயக்கம்|மூச்சு|இரண்டு|மூன்று|गंभीर|खून|बेहोश|सिर|सांस|दो|तीन)/.test(
+    /(unconscious|fainted|bleed|blood|head|spine|neck|chest|burn|breath|fracture|broken|trapped|dead|serious|severe|critical|heavy|minor|cut|scrape|two|three|four|five|ten|\d+|பலத்த|ரத்தம்|தலை|தலையில|ஹெட்|ஹெவி|மயக்கம்|மூச்சு|இரண்டு|ரெண்டு|மூன்று|மூணு|நாலு|பத்து|அடிபட்டு|காயம்|गंभीर|खून|बेहोश|सिर|सांस|दो|तीन|दस)/.test(
       lower
     );
   const mentionsEmergency =
-    /(accident|crash|collision|hit|fell|emergency|help|விபத்து|உதவி|दुर्घटना|मदद|एक्सीडेंट)/.test(
+    /(accident|crash|collision|hit|fell|emergency|help|விபத்து|ஆக்சிடென்ட்|உதவி|दुर्घटना|मदद|एक्सीडेंट)/.test(
       lower
     );
   return mentionsEmergency && !hasDetail && text.trim().length < 75;
+}
+
+function answerDeterministicQuestion(
+  transcript: string,
+  language: LanguageCode,
+  activeIncident: Incident
+): string | null {
+  const lower = transcript.toLowerCase();
+  const eta =
+    activeIncident.assigned_ambulance?.pickup_eta_mins ??
+    activeIncident.eta_minutes ??
+    6;
+  const units =
+    activeIncident.assigned_units?.length ??
+    activeIncident.required_ambulances ??
+    1;
+
+  // Water / drinking / food
+  if (/(water|drink|juice|thirsty|தண்ணி|தண்ணீர்|குடிக்க|पानी|पीने)/.test(lower)) {
+    if (language === "ta") {
+      return "மயக்கத்திலோ தலையில் அடிபட்டோ இருக்கும்போது தண்ணீர் கொடுத்தால் நுரையீரலில் புரையேறி மூச்சுத்திணறல் வரலாம்; அவசர சிகிச்சைக்கும் அது தடையாகும். வேண்டுமானால் ஈரத்துணியால் உதட்டை மட்டும் லேசாகத் துடைத்துவிடலாம். வேற ஏதாவது சந்தேகம் இருக்கா, இல்ல அடுத்த ஸ்டெப் சொல்லட்டுமா?";
+    }
+    if (language === "hi") {
+      return "सिर में चोट या बेहोशी के दौरान पानी देने से फेफड़ों में पानी जा सकता है और सांस रुकने या इलाज में दिक्कत हो सकती है। आप चाहें तो गीले कपड़े से सिर्फ होंठ पोंछ सकते हैं। कोई और सवाल है या अगला कदम बताऊं?";
+    }
+    return "Giving water during a head injury or drowsiness can cause choking into the lungs and complicate emergency treatment. You can gently moisten their lips with a damp cloth instead. Any other question, or should I give the next step?";
+  }
+
+  // Helmet removal
+  if (/(helmet|ஹெல்மெட்|हेलमेट)/.test(lower)) {
+    if (language === "ta") {
+      return "அவர்கள் சீராக மூச்சு விடுகிறார்கள் என்றால் ஹெல்மெட்டை கழட்ட வேண்டாம் — அது கழுத்து மற்றும் முதுகுத்தண்டை அசைத்து ஆபத்தை உண்டாக்கலாம். மூச்சு விட சிரமப்பட்டால் மட்டுமே தலை, கழுத்தை நேராகப் பிடித்துக் கொண்டு மெதுவாக கழட்ட வேண்டும். வேற ஏதாவது கேட்கணுமா?";
+    }
+    if (language === "hi") {
+      return "अगर वे ठीक से सांस ले रहे हैं तो हेलमेट न उतारें, क्योंकि इससे गर्दन और रीढ़ को नुकसान हो सकता है। सिर्फ सांस रुकने पर ही सिर-गर्दन को सहारा देकर सावधानी से उतारें।";
+    }
+    return "Do not remove the helmet if they are breathing steadily, as pulling it off can twist an injured neck or spine. Only remove it while supporting the head and neck if their airway is blocked or they stop breathing.";
+  }
+
+  // Moving / lifting victim
+  if (/(move|lift|sit|carry|நகர்த்த|தூக்க|உட்கார|हिला|उठा|बैठा)/.test(lower)) {
+    if (language === "ta") {
+      return "தீ விபத்து அல்லது போக்குவரத்து ஆபத்து இல்லாவிட்டால் அவர்களைத் தூக்கவோ உட்கார வைக்கவோ வேண்டாம்; தலை மற்றும் கழுத்தை நேராக அசைக்காமல் வைத்திருங்கள். அடுத்த ஸ்டெப் சொல்லட்டுமா?";
+    }
+    if (language === "hi") {
+      return "जब तक आग या ट्रैफिक का सीधा खतरा न हो, उन्हें उठाएं या बिठाएं नहीं। सिर और गर्दन को बिल्कुल सीधा और स्थिर रखें।";
+    }
+    return "Do not lift or sit them up unless there is immediate danger like fire or oncoming traffic; keep their head and neck completely still and aligned.";
+  }
+
+  // Bleeding control
+  if (/(bleed|blood|cloth|bandage|ரத்தம்|இரத்தம்|துணி|खून|कपड़ा)/.test(lower)) {
+    if (language === "ta") {
+      return "சுத்தமான துணி அல்லது துண்டால் காயத்தின் மீது தொடர்ந்து அழுத்திப் பிடியுங்கள்; துணி நனைந்தால் அதை எடுக்காமல் மேலே இன்னொரு துணி வைத்து அழுத்துங்கள்.";
+    }
+    if (language === "hi") {
+      return "साफ कपड़े से घाव पर लगातार सीधा दबाव बनाए रखें; अगर कपड़ा भीग जाए तो उसे हटाए बिना ऊपर से दूसरा कपड़ा रखकर दबाएं।";
+    }
+    return "Keep firm, direct pressure on the wound with a clean cloth; if it soaks through, place another cloth on top without lifting the first one.";
+  }
+
+  // Breathing / shaking / CPR
+  if (/(breath|shaking|shiver|cpr|மூச்சு|நடுங்கு|सांस|कांप)/.test(lower)) {
+    if (language === "ta") {
+      return "மார்பு சீராக மேலே கீழே போகிறது என்று பாருங்கள்; இறுக்கமான சட்டை பட்டன் அல்லது காலரைத் தளர்த்தி, தலை கழுத்தை நேராக வையுங்கள்.";
+    }
+    if (language === "hi") {
+      return "देखें कि छाती नियमित रूप से ऊपर-नीचे हो रही है या नहीं; तंग कॉलर या कपड़े ढीले करें और वायुमार्ग खुला रखें।";
+    }
+    return "Watch their chest to confirm steady breathing, loosen tight collars or clothing, and keep the airway clear without tilting the neck.";
+  }
+
+  // Ambulance ETA / status
+  if (/(eta|when|how long|where|ambulance|arriving|எப்ப|எவ்வளவு|ஆம்புலன்ஸ்|कब|कितनी देर|एम्बुलेंस)/.test(lower)) {
+    if (language === "ta") {
+      return `${units} ஆம்புலன்ஸ் ஏற்கனவே புறப்பட்டு வந்து கொண்டிருக்கிறது, முதல் ஆம்புலன்ஸ் சுமார் ${eta} நிமிடங்களில் உங்கள் இடத்திற்கு வந்துவிடும்.`;
+    }
+    if (language === "hi") {
+      return `${units} एम्बुलेंस पहले ही निकल चुकी हैं और पहली यूनिट लगभग ${eta} मिनट में आपके पास पहुंच जाएगी।`;
+    }
+    return `${units} ambulance${units > 1 ? "s are" : " is"} already en route — the first unit should reach you in about ${eta} minutes.`;
+  }
+
+  return null;
 }
 
 function buildFallbackOutput(params: {
@@ -283,12 +370,44 @@ function buildFallbackOutput(params: {
     ? "FOLLOWUP_QUESTION"
     : "NEW_PRIMARY_INCIDENT";
 
+  if (params.activeIncident && !isDistinctSecond) {
+    const qaReply = answerDeterministicQuestion(
+      params.transcript,
+      params.language,
+      params.activeIncident
+    );
+    if (qaReply) {
+      return {
+        turn_intent: "FOLLOWUP_QUESTION",
+        needs_clarification: false,
+        should_dispatch: false,
+        severity: params.activeIncident.severity,
+        victim_count: params.activeIncident.victim_count,
+        accident_signature:
+          params.activeIncident.accident_signature ?? "road_trauma",
+        injuries: params.activeIncident.injuries,
+        clinical_flags: {
+          ...defaultFlags(),
+          ...(params.activeIncident.clinical_flags ?? {}),
+        },
+        mentioned_location: null,
+        cautions: [],
+        first_aid_steps: [],
+        guidance_steps: params.activeIncident.guidance_steps ?? [],
+        next_checkin_prompt: getLocalizedCheckinPrompt(params.language),
+        new_advice_keys: [],
+        spoken_response: qaReply,
+        triage_source: "deterministic_fallback",
+      };
+    }
+  }
+
   const flags = defaultFlags();
   flags.unconscious = /unconscious|fainted|not waking|மயக்கம்|மயக்க|சுயநினைவு|बेहोश/.test(lower);
-  flags.head_injury = /head|ear|skull|brain|தலை|तले|सिर/.test(lower);
+  flags.head_injury = /head|ear|skull|brain|தலை|தலையில|ஹெட்|सिर/.test(lower);
   const isMinor =
     /minor|small scrape|superficial|சிறிய/.test(lower) &&
-    !/heavy|spurting|severe|அதிக|ज्यादा|गंभीर/.test(lower);
+    !/heavy|spurting|severe|ஹெவி|அதிக|ज्यादा|गंभीर/.test(lower);
   flags.severe_bleeding =
     !isMinor &&
     /bleed|blood|hemorrhage|polytrauma|crush|ரத்தம்|இரத்தம்|खून|रक्त/.test(lower);
@@ -300,6 +419,7 @@ function buildFallbackOutput(params: {
   flags.helmet_present = /helmet|bike|motorcycle|two.?wheeler|பைக்|ஹெல்மெட்|बाइक|हेलमेट/.test(lower);
   flags.pediatric = /child|infant|baby|kid|குழந்தை|बच्च/.test(lower);
 
+  const hasHeavyImpact = /heavy|ஹெவியான|பலத்த|गंभीर/.test(lower);
   const hasFracture = /fracture|broken|bone|எலும்பு|முறிவு|हड्डी|टूट/.test(lower);
   const hasTrapped = /trapped|stuck|சிக்கி|फंस/.test(lower);
 
@@ -325,6 +445,7 @@ function buildFallbackOutput(params: {
     flags.spine_risk ||
     flags.chest_trauma ||
     flags.burns ||
+    hasHeavyImpact ||
     hasTrapped;
 
   const severity = isMinor && !hasRed
@@ -398,6 +519,8 @@ export async function runClinicalEngine(params: {
   conversationHistory?: { role: "assistant" | "user"; text: string }[];
   callStage?: CallStage;
   gatheringTurns?: number;
+  currentStepIndex?: number;
+  lastAiUtterance?: string;
 }): Promise<ClinicalEngineOutput> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey.includes("your_gemini_api_key")) {
@@ -409,12 +532,19 @@ export async function runClinicalEngine(params: {
   const currentFacts = params.activeIncident
     ? JSON.stringify({
         incident_id: params.activeIncident.id,
-        incident_label: params.activeIncident.incident_label ?? "Incident #1",
         severity: params.activeIncident.severity,
         victim_count: params.activeIncident.victim_count,
-        accident_signature: params.activeIncident.accident_signature,
         injuries: params.activeIncident.injuries,
         clinical_flags: params.activeIncident.clinical_flags,
+        assigned_units: params.activeIncident.assigned_units?.length ?? 1,
+        eta_mins:
+          params.activeIncident.assigned_ambulance?.pickup_eta_mins ??
+          params.activeIncident.eta_minutes ??
+          null,
+        target_hospital: params.activeIncident.nearest_hospital,
+        current_guidance_steps: params.activeIncident.guidance_steps ?? [],
+        current_step_index: params.currentStepIndex ?? 0,
+        last_ai_utterance: params.lastAiUtterance ?? null,
         already_advised: params.activeIncident.already_advised ?? [],
       })
     : "NONE (no active incident in this call yet)";
@@ -430,14 +560,14 @@ export async function runClinicalEngine(params: {
   const recentTurnsText =
     historyList.length > 0
       ? historyList
-          .slice(-8)
+          .slice(-12)
           .map((t) => `${t.role}: ${t.text}`)
           .join("\n")
       : "None";
 
   const gatheringTurns = params.gatheringTurns ?? 0;
 
-  const prompt = `JeevanVoice 108 TN emergency triage.
+  const prompt = `You are JeevanVoice, a live, sharp, empathetic 108 emergency medical co-pilot in Tamil Nadu.
 STAGE=${params.callStage ?? (params.activeIncident ? "DISPATCHED_COACHING" : "GATHERING_DETAILS")} GATHER_TURNS=${gatheringTurns}
 FACTS=${currentFacts}
 HISTORY=${recentTurnsText}
@@ -445,13 +575,16 @@ CALLER="${params.transcript}"
 LANG=${LANGUAGE_RULES[params.language]}
 
 RULES:
-1. GREETING/PRANK (FACTS=NONE, no emergency): turn_intent="GREETING_OR_UNCLEAR", needs_clarification=false, should_dispatch=false, severity="NONE", victim_count=0, injuries=[], cautions=[], first_aid_steps=[], guidance_steps=[], new_advice_keys=[], 1-sentence clarification.
-2. VAGUE TURN 1 (FACTS=NONE, GATHER_TURNS=0, no injury/victim details): needs_clarification=true, should_dispatch=false, turn_intent="NEW_PRIMARY_INCIDENT", confirm GPS locked & ask victim count + unconscious/bleeding.
-3. DISPATCH IMMEDIATELY (needs_clarification=false, should_dispatch=true) if ANY injury/red flag OR victim details OR GATHER_TURNS>=1. Extract accurate victim_count and critical_victim_count.
-4. DISTINCT 2ND CRASH (FACTS exists + separate crash): turn_intent="NEW_DISTINCT_INCIDENT", should_dispatch=true, extract mentioned_location.
-5. ANSWER QUESTION FIRST: If caller asks a first-aid question, answer directly in sentence 1 (non-diagnostic). Minor cut/scrape on alert victim => severe_bleeding=false, severity="GREEN".
-6. STRICT LANG & NO REPEAT: All text in ${LANGUAGE_RULES[params.language]}. Skip advice in already_advised. Helmet only if bike/helmet; water only if unconscious/head/bleed/asked.
-7. OUTPUT: spoken_response = 2 calm sentences + prompt to say "okay" when ready; guidance_steps = 4 short calm safety/first-aid steps; next_checkin_prompt = 1 warm check-in question.`;
+1. GREETING/PRANK ONLY WHEN FACTS=NONE: If FACTS=NONE and no emergency, set turn_intent="GREETING_OR_UNCLEAR", needs_clarification=false, should_dispatch=false, severity="NONE", victim_count=0.
+2. ACTIVE CALL GUARD (FACTS != NONE): NEVER return GREETING_OR_UNCLEAR when FACTS exists! Classify into:
+   - FOLLOWUP_QUESTION (any caller question/concern like "Why no water?", "Can I remove helmet?", "When will ambulance arrive?", "He is shaking"): DIRECTLY answer their exact question in 2-3 clear, natural, empathetic sentences in ${LANGUAGE_RULES[params.language]} + 1 short check-in ("Any other question, or ready for the next step?").
+   - UPDATE_CURRENT_INCIDENT (worsening symptom, bleeding worse, stopped breathing, or more victims): update clinical_flags/victim_count/severity and give immediate updated actions.
+   - NEW_DISTINCT_INCIDENT: only if caller explicitly reports a separate 2nd crash elsewhere.
+3. ANTI-REPETITION (TURN 2+): STRICTLY FORBIDDEN to start spoken_response with canned templates like "Don't worry, I'm here with you" / "Take a deep breath" / "பயப்பட வேண்டாம்" / "கவலைப்படாதீங்க, நான் உங்க கூட இருக்கேன்". Answer the caller's actual words in Sentence 1!
+4. VAGUE TURN 1 (FACTS=NONE, GATHER_TURNS=0, no injury/victim details): needs_clarification=true, should_dispatch=false, confirm GPS locked & ask victim count + unconscious/bleeding.
+5. DISPATCH IMMEDIATELY (FACTS=NONE, should_dispatch=true) if ANY injury/red flag OR victim details OR GATHER_TURNS>=1. Extract accurate victim_count (including Tamil/Tanglish like "ரெண்டு"=2, "மூணு"=3) and critical_victim_count. Minor cut/scrape on alert victim => severe_bleeding=false, severity="GREEN".
+6. STRICT LANG: All text in ${LANGUAGE_RULES[params.language]}. Non-diagnostic first-aid/safety only.
+7. OUTPUT: spoken_response = 2-3 natural sentences; guidance_steps = 4 calm safety/first-aid steps; next_checkin_prompt = 1 warm check-in.`;
 
   const attempts = [
     {
@@ -514,8 +647,13 @@ RULES:
         throw new Error("Missing spoken_response in parsed JSON");
       }
 
+      const resolvedIntent =
+        params.activeIncident && parsed.turn_intent === "GREETING_OR_UNCLEAR"
+          ? "FOLLOWUP_QUESTION"
+          : parsed.turn_intent ?? (params.activeIncident ? "FOLLOWUP_QUESTION" : "NEW_PRIMARY_INCIDENT");
+
       return {
-        turn_intent: parsed.turn_intent ?? "NEW_PRIMARY_INCIDENT",
+        turn_intent: resolvedIntent,
         needs_clarification:
           gatheringTurns >= 1 ? false : Boolean(parsed.needs_clarification),
         should_dispatch:
