@@ -63,9 +63,9 @@ interface VoiceTurnApiResponse {
 }
 
 const WELCOME_GREETING: Record<LanguageCode, string> = {
-  en: "Hi, this is JeevanVoice 108 Emergency Assistant. Take a breath—I'm right here with you. Tell me what happened and how many people are hurt.",
-  ta: "வணக்கம், இது ஜீவன்வாய்ஸ் 108 அவசர உதவி. பதற வேண்டாம், நான் உங்களுடன் இருக்கிறேன். என்ன நடந்தது, எத்தனை பேருக்கு காயம் என்று சொல்லுங்கள்.",
-  hi: "नमस्ते, मैं जीवनवॉइस 108 इमरजेंसी असिस्टेंट हूँ। घबराएं नहीं, मैं आपके साथ हूँ। बताइए क्या हुआ और कितने लोग घायल हैं?",
+  en: "Hello, I am JeevanVoice, your 108 Emergency Assistant. Don't panic, I am here with you. Tell me what happened and how many people are hurt.",
+  ta: "வணக்கம், நான் ஜீவன்வாய்ஸ் 108 அவசர உதவி. பதற வேண்டாம், நான் உங்களுடன் இருக்கிறேன். என்ன நடந்தது, எத்தனை பேருக்கு காயம் என்று சொல்லுங்கள்.",
+  hi: "नमस्ते, मैं जीवनवॉइस 108 इमरजेंसी असिस्टेंट हूँ। घबराइए मत, मैं आपके साथ हूँ। बताइए क्या हुआ और कितने लोग घायल हैं?",
 };
 
 const QUICK_VOICE_CHIPS: Record<
@@ -205,6 +205,8 @@ export default function BystanderPage() {
   const [callStage, setCallStage] = useState<CallStage>("GREETING");
   const [localizedDoNow, setLocalizedDoNow] = useState<string[]>([]);
   const [localizedDoNotDo, setLocalizedDoNotDo] = useState<string[]>([]);
+  const [audioBlocked, setAudioBlocked] = useState<boolean>(false);
+  const [voicePillText, setVoicePillText] = useState<string | null>(null);
 
   // Adjust Pin Modal state
   const [pinModalOpen, setPinModalOpen] = useState(false);
@@ -241,6 +243,9 @@ export default function BystanderPage() {
   const greetingAudioCacheRef = useRef<
     Partial<Record<LanguageCode, { audioBase64: string; mimeType: string }>>
   >({});
+  const greetingBlobUrlsRef = useRef<Partial<Record<LanguageCode, string>>>({});
+  const sharedAudioRef = useRef<HTMLAudioElement | null>(null);
+  const activeIncidentRef = useRef<Incident | null>(null);
   const recognitionActiveRef = useRef<boolean>(false);
   const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const coachingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -279,9 +284,9 @@ export default function BystanderPage() {
     callStageRef.current = callStage;
   }, [callStage]);
 
-  // Pre-warm welcome greeting TTS for active language (<300ms instant greeting on call start)
+  // Pre-load welcome greeting audio Blob URL for active language (<300ms synchronous playback)
   useEffect(() => {
-    if (greetingAudioCacheRef.current[language]) return;
+    if (greetingBlobUrlsRef.current[language]) return;
     const controller = new AbortController();
     fetch("/api/tts", {
       method: "POST",
@@ -296,6 +301,8 @@ export default function BystanderPage() {
         if (!res.ok) return;
         const mime = res.headers.get("content-type") || "audio/mpeg";
         const buf = await res.arrayBuffer();
+        const blob = new Blob([buf], { type: mime });
+        greetingBlobUrlsRef.current[language] = URL.createObjectURL(blob);
         const bytes = new Uint8Array(buf);
         let binary = "";
         for (let i = 0; i < bytes.length; i++) {
@@ -400,6 +407,10 @@ export default function BystanderPage() {
     sessionIncidents[sessionIncidents.length - 1] ??
     null;
 
+  useEffect(() => {
+    activeIncidentRef.current = activeIncident;
+  }, [activeIncident]);
+
   // BroadcastChannel listener for instant dispatch updates
   useEffect(() => {
     if (typeof window === "undefined" || !("BroadcastChannel" in window)) return;
@@ -467,6 +478,16 @@ export default function BystanderPage() {
   }, [activeIncident?.id, activeIncident?.status, upsertSessionIncident]);
 
   const stopAllAiSpeech = useCallback(() => {
+    if (sharedAudioRef.current) {
+      sharedAudioRef.current.pause();
+      try {
+        sharedAudioRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      sharedAudioRef.current.onended = null;
+      sharedAudioRef.current.onerror = null;
+    }
     if (audioRef.current) {
       audioRef.current.pause();
       try {
@@ -715,42 +736,46 @@ export default function BystanderPage() {
         }
       };
 
-      // Case 1: Gathering details (no incident yet) -> gentle 9s prompt once
+      // Case 1: Gathering details (no incident yet) -> gentle 7s prompt once
       if (stage === "GREETING" || stage === "GATHERING_DETAILS") {
         if (gatheringPromptedRef.current) return;
         coachingTimerRef.current = setTimeout(async () => {
           if (!callActiveRef.current || callStateRef.current !== "LISTENING") return;
           gatheringPromptedRef.current = true;
           const gentleAsk: Record<LanguageCode, string> = {
-            ta: "நான் உங்களுடன் தான் இருக்கிறேன் — என்ன நடந்தது என்று சொல்லுங்கள், அல்லது Text தட்டி தட்டச்சு செய்யுங்கள்.",
-            hi: "मैं अभी भी आपके साथ हूँ — बस बताएं क्या हुआ है, या चाहें तो Text मोड इस्तेमाल करें।",
-            en: "I'm still here with you — just tell me what happened or tap Text if it's easier.",
+            ta: "நான் உங்களுடன் தான் இருக்கிறேன் — என்ன நடந்தது, எத்தனை பேருக்கு காயம் என்று சொல்லுங்கள், அல்லது Text தட்டி தட்டச்சு செய்யுங்கள்.",
+            hi: "मैं अभी भी आपके साथ हूँ — बताइए क्या हुआ और कितने लोग घायल हैं, या चाहें तो Text मोड इस्तेमाल करें।",
+            en: "I'm still here with you — tell me what happened and how many people are injured, or tap Text to type.",
           };
           await speakProactive(gentleAsk[languageRef.current]);
-        }, 9000);
+        }, 7000);
         return;
       }
 
-      // Case 2: Holding line after all steps delivered -> 22s reassuring check-in loop
+      // Case 2: Holding line after all steps delivered -> 18s reassuring check-in loop
       if (stage === "HOLDING_LINE" || steps.length === 0 || idx >= steps.length) {
         callStageRef.current = "HOLDING_LINE";
         setCallStage("HOLDING_LINE");
+        setVoicePillText("Holding Line · Checking in every 18s");
         coachingTimerRef.current = setTimeout(async () => {
           if (!callActiveRef.current || callStateRef.current !== "LISTENING") return;
+          const inc = activeIncidentRef.current;
+          const unitCount = inc?.assigned_units?.length ?? inc?.required_ambulances ?? 1;
+          const eta = inc?.assigned_ambulance?.pickup_eta_mins ?? inc?.eta_minutes ?? 6;
           const checkin =
-            nextCheckinPromptRef.current ||
-            (languageRef.current === "ta"
-              ? "நீங்க ரொம்ப நல்லா உதவி செய்றீங்க — 108 ஆம்புலன்ஸ் வந்து கொண்டிருக்கு. ஏதாவது உதவி தேவையா?"
+            languageRef.current === "ta"
+              ? `நீங்க ரொம்ப நல்லா உதவி செய்றீங்க. ${unitCount} ஆம்புலன்ஸ் வந்து கொண்டிருக்கு, முதல் ஆம்புலன்ஸ் சுமார் ${eta} நிமிடங்களில் வரும். யாருக்காவது நிலைமை மாறுதா?`
               : languageRef.current === "hi"
-              ? "आप बहुत अच्छा कर रहे हैं — 108 एम्बुलेंस रास्ते में है। क्या आपको कोई और मदद चाहिए?"
-              : "You're doing great — ambulance 108 is on the way. Is there any other instruction you need, or has anything changed?");
+              ? `आप बहुत अच्छा कर रहे हैं। ${unitCount} एम्बुलेंस रास्ते में हैं, पहली यूनिट लगभग ${eta} मिनट में पहुंचेगी। क्या किसी की हालत बदल रही है?`
+              : `You're doing great. ${unitCount} ambulance${unitCount > 1 ? "s are" : " is"} on the way, first unit in about ${eta} minutes. Is anyone's condition changing, or do you need any other instruction?`;
           await speakProactive(checkin);
-        }, 22000);
+        }, 18000);
         return;
       }
 
-      // Case 3: Dispatched coaching -> 9s auto-paced next instruction
-      const delayMs = 9000;
+      // Case 3: Dispatched coaching -> 8s auto-paced next instruction
+      const delayMs = 8000;
+      setVoicePillText(`Next instruction in 8s...`);
       coachingTimerRef.current = setTimeout(async () => {
         if (!callActiveRef.current || callStateRef.current !== "LISTENING") {
           return;
@@ -761,6 +786,7 @@ export default function BystanderPage() {
         const nextStepIdx = idx + 1;
         stepIndexRef.current = nextStepIdx;
         setCurrentStepIndex(nextStepIdx);
+        setVoicePillText(`Giving Step ${nextStepIdx} of ${guidanceStepsRef.current.length}...`);
         if (nextStepIdx >= guidanceStepsRef.current.length) {
           callStageRef.current = "HOLDING_LINE";
           setCallStage("HOLDING_LINE");
@@ -793,15 +819,21 @@ export default function BystanderPage() {
       setCallState("SPEAKING");
       setStatusLine(text);
       setTtsNotice(null);
+      setAudioBlocked(false);
 
       // 300ms echo-guard delay before reopening microphone + scheduling next calm coaching step
       const resumeWithEchoGuard = () => {
         setTimeout(() => {
           if (callActiveRef.current) {
+            callStateRef.current = "LISTENING";
+            setCallState("LISTENING");
+            setVoicePillText("Listening to You...");
             startListeningRef.current();
             scheduleNextCoachingStep(speakResponse);
           } else {
+            callStateRef.current = "IDLE";
             setCallState("IDLE");
+            setVoicePillText(null);
           }
         }, 300);
       };
@@ -825,18 +857,15 @@ export default function BystanderPage() {
         }
 
         setTtsNotice("Voice quota busy — displaying reply");
-        setTimeout(() => {
-          if (callActiveRef.current) {
-            startListeningRef.current();
-          }
-        }, 1500);
+        setTimeout(resumeWithEchoGuard, 1500);
         return;
       }
 
       try {
         const mime = audioMimeType || "audio/wav";
         const dataUri = `data:${mime};base64,${audioBase64}`;
-        const audio = new Audio(dataUri);
+        const audio = sharedAudioRef.current ?? new Audio();
+        audio.src = dataUri;
         audioRef.current = audio;
 
         audio.onended = () => {
@@ -851,12 +880,9 @@ export default function BystanderPage() {
 
         await audio.play();
       } catch {
-        setTtsNotice("Voice playback blocked — displaying reply");
-        setTimeout(() => {
-          if (callActiveRef.current) {
-            startListeningRef.current();
-          }
-        }, 1500);
+        setAudioBlocked(true);
+        setTtsNotice("Voice playback blocked — tap Unmute");
+        setTimeout(resumeWithEchoGuard, 1500);
       }
     },
     []
@@ -1068,6 +1094,19 @@ export default function BystanderPage() {
         setStatusLine("Microphone permission denied.");
         callActiveRef.current = false;
         setCallState("IDLE");
+      } else if (
+        (event.error === "no-speech" || event.error === "aborted") &&
+        callStateRef.current === "LISTENING"
+      ) {
+        restartTimerRef.current = setTimeout(() => {
+          if (
+            callActiveRef.current &&
+            callStateRef.current === "LISTENING" &&
+            !recognitionActiveRef.current
+          ) {
+            startListeningRef.current();
+          }
+        }, 250);
       }
     };
 
@@ -1132,12 +1171,35 @@ export default function BystanderPage() {
     setStatusLine("");
   }, [endCall]);
 
-  const handleToggleCall = async () => {
+  const handleToggleCall = () => {
     if (callState !== "IDLE") {
       recognitionActiveRef.current = false;
+      setVoicePillText(null);
+      setAudioBlocked(false);
       endCall();
       return;
     }
+
+    // 1. SYNCHRONOUS AudioContext + <audio> unlock inside user click gesture
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        const buf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+        setTimeout(() => ctx.close().catch(() => {}), 200);
+      }
+    } catch {
+      // ignore
+    }
+
     // Start each new call with a fresh caller session so Caller B can test dedup cleanly
     if (activeIncidentIdRef.current) {
       const fresh = `sess-${Math.random().toString(36).slice(2, 10)}`;
@@ -1164,61 +1226,66 @@ export default function BystanderPage() {
     gatheringPromptedRef.current = false;
     startMicEnergyMonitor();
 
-    // Instant Welcome Greeting (<300ms when pre-warmed)
     const greetingText = WELCOME_GREETING[activeLang];
     setCallState("SPEAKING");
     setStatusLine(greetingText);
+    setVoicePillText("Speaking Greeting...");
+    setAudioBlocked(false);
     setRecentTurns([{ role: "assistant", text: greetingText }]);
 
-    const cached = greetingAudioCacheRef.current[activeLang];
-    if (cached) {
-      await speakResponse(
-        greetingText,
-        activeLang,
-        cached.audioBase64,
-        cached.mimeType,
-        "cached"
-      );
+    const onGreetingDone = () => {
+      setTimeout(() => {
+        if (callActiveRef.current) {
+          callStateRef.current = "LISTENING";
+          setCallState("LISTENING");
+          setVoicePillText("Listening to You...");
+          startListeningRef.current();
+          scheduleNextCoachingStep(speakResponse);
+        } else {
+          callStateRef.current = "IDLE";
+          setCallState("IDLE");
+          setVoicePillText(null);
+        }
+      }, 300);
+    };
+
+    const speakWithBrowserFallback = () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(greetingText);
+          utterance.lang = SPEECH_LANG[activeLang];
+          utterance.rate = 0.96;
+          utterance.onend = onGreetingDone;
+          utterance.onerror = onGreetingDone;
+          window.speechSynthesis.speak(utterance);
+          return;
+        } catch {
+          // ignore
+        }
+      }
+      onGreetingDone();
+    };
+
+    // 2. SYNCHRONOUS Greeting Playback right inside the click handler (<300ms)
+    const preloadedUrl = greetingBlobUrlsRef.current[activeLang];
+    const el = sharedAudioRef.current;
+    if (preloadedUrl && el) {
+      el.src = preloadedUrl;
+      el.onended = onGreetingDone;
+      el.onerror = speakWithBrowserFallback;
+      const playPromise = el.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {
+          setAudioBlocked(true);
+          speakWithBrowserFallback();
+        });
+      }
       return;
     }
 
-    const controller = new AbortController();
-    ttsAbortRef.current = controller;
-    try {
-      const res = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({ text: greetingText, language: activeLang }),
-      });
-      if (!callActiveRef.current) return;
-      if (res.ok) {
-        const mime = res.headers.get("content-type") || "audio/mpeg";
-        const buf = await res.arrayBuffer();
-        const bytes = new Uint8Array(buf);
-        let binary = "";
-        for (let i = 0; i < bytes.length; i++) {
-          binary += String.fromCharCode(bytes[i]);
-        }
-        const b64 = btoa(binary);
-        greetingAudioCacheRef.current[activeLang] = {
-          audioBase64: b64,
-          mimeType: mime,
-        };
-        await speakResponse(greetingText, activeLang, b64, mime, "ok");
-        return;
-      }
-    } catch {
-      // aborted or failed
-    } finally {
-      if (ttsAbortRef.current === controller) {
-        ttsAbortRef.current = null;
-      }
-    }
-
-    if (callActiveRef.current) {
-      await speakResponse(greetingText, activeLang);
-    }
+    // If pre-loaded Blob isn't ready yet, immediately speak via browser speechSynthesis synchronously
+    speakWithBrowserFallback();
   };
 
   // Instant Barge-In when tapping the orb while SPEAKING (or start when IDLE)
@@ -1539,12 +1606,19 @@ export default function BystanderPage() {
         )}
 
         {/* Floating Pure White Dispatch Status Card */}
-        {activeIncident?.status === "DISPATCHED" && (
+        {(activeIncident?.status === "DISPATCHED" ||
+          (activeIncident?.assigned_units?.length ?? 0) > 1) && (
           <div className="rounded-2xl border border-severity-green-border bg-white px-4 py-3 text-surface-1 shadow-xl">
             <div className="flex items-center gap-2.5">
               <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-severity-green" />
               <span className="text-sm font-semibold leading-snug">
-                {activeIncident.assigned_ambulance
+                {(activeIncident.assigned_units?.length ?? 0) > 1
+                  ? `${activeIncident.assigned_units!.length} Ambulances Dispatched · First ETA ${
+                      activeIncident.assigned_ambulance?.pickup_eta_mins ??
+                      activeIncident.eta_minutes ??
+                      6
+                    } mins`
+                  : activeIncident.assigned_ambulance
                   ? `${activeIncident.assigned_ambulance.tier} Unit ${activeIncident.assigned_ambulance.unit_id} dispatched from ${activeIncident.assigned_ambulance.base_name} · ETA ${activeIncident.assigned_ambulance.pickup_eta_mins} mins`
                   : `${activeIncident.ambulance_tier ?? "ALS"} Ambulance En Route${
                       activeIncident.eta_minutes
@@ -1669,8 +1743,24 @@ export default function BystanderPage() {
                 : "border-border-subtle bg-surface-2 text-secondary"
             }`}
           >
-            {copy.stateLabels[callState]}
+            {voicePillText && isCallActive ? voicePillText : copy.stateLabels[callState]}
           </span>
+
+          {audioBlocked && isCallActive && (
+            <button
+              type="button"
+              onClick={() => {
+                setAudioBlocked(false);
+                sharedAudioRef.current?.play().catch(() => {});
+              }}
+              className="mt-2 rounded-full border border-severity-amber-border bg-severity-amber-soft px-3.5 py-1 text-xs font-bold text-severity-amber"
+            >
+              Tap to Unmute Voice
+            </button>
+          )}
+
+          {/* Reusable audio element unlocked inside click gesture */}
+          <audio ref={sharedAudioRef} playsInline className="hidden" />
 
           {/* Triage Response / Status Region with aria-live="polite" */}
           <div aria-live="polite" className="mt-4 w-full max-w-sm">

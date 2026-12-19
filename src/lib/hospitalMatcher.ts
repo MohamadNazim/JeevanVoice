@@ -10,7 +10,7 @@ import {
 } from "@/types/incident";
 import { haversineKm } from "@/lib/hospitals";
 import { discoverNearbyHospitals } from "@/lib/hospitalDiscovery";
-import { assignNearestAvailableAmbulance } from "@/lib/ambulanceFleet";
+import { assignMultipleNearestAvailableAmbulances } from "@/lib/ambulanceFleet";
 
 const OSRM_TIMEOUT_MS = 2500;
 
@@ -100,6 +100,32 @@ export function determineAmbulanceTier(
   return hasRedFlag ? "ALS" : "BLS";
 }
 
+export function computeRequiredAmbulances(params: {
+  victimCount: number;
+  criticalVictimCount?: number;
+  severity: Severity;
+}): { required_ambulances: number; is_mci: boolean } {
+  const v = Math.max(1, Math.round(params.victimCount || 1));
+  if (v <= 1) {
+    return { required_ambulances: 1, is_mci: false };
+  }
+
+  let required = 1;
+  if (typeof params.criticalVictimCount === "number" && params.criticalVictimCount >= 0) {
+    const crit = Math.min(v, Math.round(params.criticalVictimCount));
+    const nonCrit = Math.max(0, v - crit);
+    required = Math.min(10, crit + Math.ceil(nonCrit / 2));
+  } else if (params.severity === "RED") {
+    required = v >= 4 ? Math.min(10, Math.ceil(v / 2)) : Math.min(10, v);
+  } else {
+    required = Math.min(10, Math.ceil(v / 2));
+  }
+
+  required = Math.max(1, required);
+  const is_mci = v >= 4 || required >= 3;
+  return { required_ambulances: required, is_mci };
+}
+
 async function fetchOsrmEtas(
   originLat: number,
   originLng: number,
@@ -150,6 +176,9 @@ export async function matchHospitalForIncident(params: {
   severity: Severity;
   injuries: string[];
   clinicalFlags?: Partial<ClinicalFlags>;
+  victimCount?: number;
+  criticalVictimCount?: number;
+  additionalUnitsNeeded?: number;
   skipAmbulanceAssignment?: boolean;
 }): Promise<HospitalMatchResult> {
   const required_capabilities = deriveRequiredCapabilities(
@@ -161,16 +190,27 @@ export async function matchHospitalForIncident(params: {
     params.clinicalFlags,
     params.injuries
   );
+  const victimCount = Math.max(1, params.victimCount ?? 1);
+  const { required_ambulances, is_mci } = computeRequiredAmbulances({
+    victimCount,
+    criticalVictimCount: params.criticalVictimCount,
+    severity: params.severity,
+  });
+  const unitsToAllocate = params.additionalUnitsNeeded ?? required_ambulances;
 
   if (params.latitude === null || params.longitude === null) {
     return {
       recommended_hospital: null,
       stabilization_hospital: null,
+      target_hospitals: [],
       hospital_match_reason: "Awaiting GPS or pinned location",
       required_capabilities,
       ambulance_tier,
       ambulance_unit_id: null,
       assigned_ambulance: null,
+      assigned_units: [],
+      required_ambulances,
+      is_mci,
       ambulance_audit: [],
       hospital_audit: [],
       dispatch_mode: "simulated_108_unit",
@@ -180,17 +220,20 @@ export async function matchHospitalForIncident(params: {
   const lat = params.latitude;
   const lng = params.longitude;
 
-  // Run hospital discovery & nearest-first ambulance assignment in parallel
+  // Run hospital discovery & nearest-first multi-unit ambulance assignment in parallel
   const [pool, ambResult] = await Promise.all([
     discoverNearbyHospitals(lat, lng),
-    !params.skipAmbulanceAssignment && params.incidentId
-      ? assignNearestAvailableAmbulance({
+    !params.skipAmbulanceAssignment && params.incidentId && unitsToAllocate > 0
+      ? assignMultipleNearestAvailableAmbulances({
           accidentLat: lat,
           accidentLng: lng,
           requiredTier: ambulance_tier,
+          count: unitsToAllocate,
           incidentId: params.incidentId,
+          allowMciOverflow: is_mci || unitsToAllocate > 1,
         })
       : Promise.resolve({
+          assigned_units: [],
           assigned_unit: null,
           pickup_distance_km: null,
           pickup_eta_mins: null,
@@ -219,6 +262,8 @@ export async function matchHospitalForIncident(params: {
 
   const hospital_audit: HospitalAuditEntry[] = [];
   let selected: MatchedHospital | null = null;
+  const target_hospitals: MatchedHospital[] = [];
+  const maxTargetHospitals = victimCount > 4 ? 3 : 1;
   let partial_capability_match = false;
 
   // Waterfall: walk strictly nearest-to-farthest evaluating Gate 1 & Gate 2
@@ -277,13 +322,17 @@ export async function matchHospitalForIncident(params: {
       continue;
     }
 
-    selected = {
+    const matchedHosp: MatchedHospital = {
       ...h,
       distance_km,
       eta_minutes,
       coverage_score: 1,
       total_score: 1,
     };
+    if (!selected) {
+      selected = matchedHosp;
+    }
+    target_hospitals.push(matchedHosp);
     hospital_audit.push({
       hospital_id: h.id,
       hospital_name: h.shortName,
@@ -292,9 +341,14 @@ export async function matchHospitalForIncident(params: {
       capability_source: h.capability_source,
       er_status: h.er_status,
       decision: "SELECTED",
-      reason: `Meets ${required_capabilities.slice(0, 3).join(" + ")} & Available`,
+      reason:
+        target_hospitals.length > 1
+          ? `MCI Load-Balance #${target_hospitals.length}: ${required_capabilities.slice(0, 2).join(" + ")} & Available`
+          : `Meets ${required_capabilities.slice(0, 3).join(" + ")} & Available`,
     });
-    break;
+    if (target_hospitals.length >= maxTargetHospitals) {
+      break;
+    }
   }
 
   // Fallback if NO hospital within 60km met 100% of capabilities
@@ -377,22 +431,52 @@ export async function matchHospitalForIncident(params: {
     }
   }
 
+  // Distribute assigned units round-robin across target_hospitals for MCI load balancing
+  const hospitalsForSplit =
+    target_hospitals.length > 0
+      ? target_hospitals
+      : chosenHospital
+      ? [chosenHospital]
+      : [];
+
+  const assigned_units = ambResult.assigned_units.map((u, idx) => {
+    const dest =
+      hospitalsForSplit.length > 0
+        ? hospitalsForSplit[idx % hospitalsForSplit.length]
+        : null;
+    return {
+      ...u,
+      assigned_hospital_id: dest?.id ?? null,
+      assigned_hospital_name: dest?.shortName ?? null,
+    };
+  });
+
+  const leadUnit = assigned_units[0] ?? ambResult.assigned_unit;
+
   const skippedCount = hospital_audit.filter((a) => a.decision === "SKIPPED").length;
   const hospital_match_reason = selected
-    ? `Selected ${selected.shortName} (${selected.capability_source}) at ${selected.distance_km} km (${selected.eta_minutes} min ETA)${
-        skippedCount > 0 ? ` after skipping ${skippedCount} closer under-equipped/busy facility` : ""
-      }.`
+    ? target_hospitals.length > 1
+      ? `MCI Load-Balanced across ${target_hospitals.length} trauma centers (${target_hospitals
+          .map((h) => h.shortName)
+          .join(", ")}) for ${victimCount} victims.`
+      : `Selected ${selected.shortName} (${selected.capability_source}) at ${selected.distance_km} km (${selected.eta_minutes} min ETA)${
+          skippedCount > 0 ? ` after skipping ${skippedCount} closer under-equipped/busy facility` : ""
+        }.`
     : "No hospitals found in range.";
 
   return {
     recommended_hospital: selected,
     stabilization_hospital: stabilization,
+    target_hospitals: hospitalsForSplit,
     hospital_match_reason,
     partial_capability_match,
     required_capabilities,
     ambulance_tier,
-    ambulance_unit_id: ambResult.assigned_unit?.unit_id ?? null,
-    assigned_ambulance: ambResult.assigned_unit,
+    ambulance_unit_id: leadUnit?.unit_id ?? null,
+    assigned_ambulance: leadUnit ?? null,
+    assigned_units,
+    required_ambulances,
+    is_mci,
     ambulance_audit: ambResult.ambulance_audit,
     hospital_audit,
     dispatch_mode: "simulated_108_unit",

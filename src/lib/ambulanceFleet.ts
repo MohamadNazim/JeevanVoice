@@ -101,6 +101,15 @@ export function releaseUnitByIncidentId(incidentId: string): void {
   }
 }
 
+export function releaseUnitById(unitId: string): void {
+  const fleet = getAmbulanceFleet();
+  const unit = fleet.find((u) => u.unit_id === unitId);
+  if (unit) {
+    unit.status = "AVAILABLE";
+    unit.assigned_incident_id = null;
+  }
+}
+
 export function releaseAllUnits(): void {
   const fleet = getAmbulanceFleet();
   for (const unit of fleet) {
@@ -148,18 +157,23 @@ async function fetchPickupEtas(
   }
 }
 
-export async function assignNearestAvailableAmbulance(params: {
+export async function assignMultipleNearestAvailableAmbulances(params: {
   accidentLat: number;
   accidentLng: number;
   requiredTier: AmbulanceTier;
+  count: number;
   incidentId: string;
+  allowMciOverflow?: boolean;
 }): Promise<{
+  assigned_units: AssignedAmbulanceInfo[];
   assigned_unit: AssignedAmbulanceInfo | null;
   pickup_distance_km: number | null;
   pickup_eta_mins: number | null;
   ambulance_audit: AmbulanceAuditEntry[];
 }> {
   const fleet = getAmbulanceFleet();
+  const targetCount = Math.max(1, Math.min(10, Math.round(params.count)));
+  const allowMciOverflow = params.allowMciOverflow ?? targetCount > 1;
 
   const sorted = [...fleet]
     .map((unit) => ({
@@ -175,8 +189,9 @@ export async function assignNearestAvailableAmbulance(params: {
     }))
     .sort((a, b) => a.distance_km - b.distance_km);
 
-  // Compute OSRM ETAs for top 6 nearest units
-  const topUnits = sorted.slice(0, 6).map((x) => x.unit);
+  // Compute OSRM ETAs for top nearest units
+  const osrmCount = Math.min(sorted.length, Math.max(6, targetCount + 4));
+  const topUnits = sorted.slice(0, osrmCount).map((x) => x.unit);
   const osrmEtas = await fetchPickupEtas(
     params.accidentLat,
     params.accidentLng,
@@ -187,10 +202,13 @@ export async function assignNearestAvailableAmbulance(params: {
     osrmEtas?.[idx] ?? Math.max(3, Math.round(((distKm * 1.3) / 45) * 60));
 
   const audit: AmbulanceAuditEntry[] = [];
-  let selectedEntry: { unit: AmbulanceUnit; distance_km: number; eta_mins: number } | null =
-    null;
+  const selectedEntries: {
+    unit: AmbulanceUnit;
+    distance_km: number;
+    eta_mins: number;
+  }[] = [];
+  const selectedSet = new Set<string>();
 
-  // For BLS calls, find nearest AVAILABLE BLS and nearest AVAILABLE ALS to check 10km rule
   const nearestAvailBls = sorted.find(
     (x) => x.unit.status === "AVAILABLE" && x.unit.tier === "BLS"
   );
@@ -201,52 +219,66 @@ export async function assignNearestAvailableAmbulance(params: {
   const allowAlsForBls =
     params.requiredTier === "BLS" &&
     nearestAvailAls &&
-    (!nearestAvailBls || nearestAvailBls.distance_km - nearestAvailAls.distance_km > 10);
+    (!nearestAvailBls ||
+      nearestAvailBls.distance_km - nearestAvailAls.distance_km > 10);
 
-  for (let i = 0; i < sorted.length; i++) {
+  // Pass 1: Strict tier preference (ALS first for RED/ALS; BLS first for BLS)
+  for (let i = 0; i < sorted.length && selectedEntries.length < targetCount; i++) {
     const { unit, distance_km } = sorted[i];
     const eta_mins = etaFor(i, distance_km);
 
     if (unit.status !== "AVAILABLE") {
-      audit.push({
-        unit_id: unit.unit_id,
-        base_name: unit.base_name,
-        tier: unit.tier,
-        distance_km,
-        eta_mins,
-        decision: "SKIPPED",
-        reason: "Already busy on another call",
-      });
+      if (audit.length < 12) {
+        audit.push({
+          unit_id: unit.unit_id,
+          base_name: unit.base_name,
+          tier: unit.tier,
+          distance_km,
+          eta_mins,
+          decision: "SKIPPED",
+          reason: "Already busy on another call",
+        });
+      }
       continue;
     }
 
     if (params.requiredTier === "ALS" && unit.tier === "BLS") {
-      audit.push({
-        unit_id: unit.unit_id,
-        base_name: unit.base_name,
-        tier: unit.tier,
-        distance_km,
-        eta_mins,
-        decision: "SKIPPED",
-        reason: "Lacks ALS ventilator/cardiac paramedic equipment",
-      });
+      if (!allowMciOverflow && audit.length < 12) {
+        audit.push({
+          unit_id: unit.unit_id,
+          base_name: unit.base_name,
+          tier: unit.tier,
+          distance_km,
+          eta_mins,
+          decision: "SKIPPED",
+          reason: "Lacks ALS ventilator/cardiac paramedic equipment",
+        });
+      }
       continue;
     }
 
-    if (params.requiredTier === "BLS" && unit.tier === "ALS" && !allowAlsForBls) {
-      audit.push({
-        unit_id: unit.unit_id,
-        base_name: unit.base_name,
-        tier: unit.tier,
-        distance_km,
-        eta_mins,
-        decision: "SKIPPED",
-        reason: "Reserved for ALS; closer BLS unit available within 10 km",
-      });
+    if (
+      params.requiredTier === "BLS" &&
+      unit.tier === "ALS" &&
+      !allowAlsForBls &&
+      !allowMciOverflow
+    ) {
+      if (audit.length < 12) {
+        audit.push({
+          unit_id: unit.unit_id,
+          base_name: unit.base_name,
+          tier: unit.tier,
+          distance_km,
+          eta_mins,
+          decision: "SKIPPED",
+          reason: "Reserved for ALS; closer BLS unit available within 10 km",
+        });
+      }
       continue;
     }
 
-    selectedEntry = { unit, distance_km, eta_mins };
+    selectedEntries.push({ unit, distance_km, eta_mins });
+    selectedSet.add(unit.unit_id);
     audit.push({
       unit_id: unit.unit_id,
       base_name: unit.base_name,
@@ -254,36 +286,90 @@ export async function assignNearestAvailableAmbulance(params: {
       distance_km,
       eta_mins,
       decision: "SELECTED",
-      reason: `Nearest available ${unit.tier} unit (${distance_km} km, ${eta_mins} min pickup ETA)`,
+      reason: `Nearest available ${unit.tier} unit #${selectedEntries.length} (${distance_km} km, ${eta_mins} min pickup ETA)`,
     });
-    break;
   }
 
-  if (!selectedEntry) {
+  // Pass 2: MCI overflow backup (if ALS pool exhausted in mass casualty, dispatch nearest available BLS)
+  if (allowMciOverflow && selectedEntries.length < targetCount) {
+    for (
+      let i = 0;
+      i < sorted.length && selectedEntries.length < targetCount;
+      i++
+    ) {
+      const { unit, distance_km } = sorted[i];
+      if (unit.status !== "AVAILABLE" || selectedSet.has(unit.unit_id)) continue;
+      const eta_mins = etaFor(i, distance_km);
+      selectedEntries.push({ unit, distance_km, eta_mins });
+      selectedSet.add(unit.unit_id);
+      audit.push({
+        unit_id: unit.unit_id,
+        base_name: unit.base_name,
+        tier: unit.tier,
+        distance_km,
+        eta_mins,
+        decision: "SELECTED",
+        reason: `MCI overflow backup ${unit.tier} unit #${selectedEntries.length} (${distance_km} km, ${eta_mins} min pickup ETA)`,
+      });
+    }
+  }
+
+  if (selectedEntries.length === 0) {
     return {
+      assigned_units: [],
       assigned_unit: null,
       pickup_distance_km: null,
       pickup_eta_mins: null,
-      ambulance_audit: audit.slice(0, 6),
+      ambulance_audit: audit.slice(0, 8),
     };
   }
 
-  selectedEntry.unit.status = "DISPATCHED";
-  selectedEntry.unit.assigned_incident_id = params.incidentId;
+  const assigned_units: AssignedAmbulanceInfo[] = selectedEntries.map(
+    ({ unit, distance_km, eta_mins }) => {
+      unit.status = "DISPATCHED";
+      unit.assigned_incident_id = params.incidentId;
+      return {
+        unit_id: unit.unit_id,
+        base_name: unit.base_name,
+        district: unit.district,
+        latitude: unit.latitude,
+        longitude: unit.longitude,
+        tier: unit.tier,
+        pickup_distance_km: distance_km,
+        pickup_eta_mins: eta_mins,
+      };
+    }
+  );
 
   return {
-    assigned_unit: {
-      unit_id: selectedEntry.unit.unit_id,
-      base_name: selectedEntry.unit.base_name,
-      district: selectedEntry.unit.district,
-      latitude: selectedEntry.unit.latitude,
-      longitude: selectedEntry.unit.longitude,
-      tier: selectedEntry.unit.tier,
-      pickup_distance_km: selectedEntry.distance_km,
-      pickup_eta_mins: selectedEntry.eta_mins,
-    },
-    pickup_distance_km: selectedEntry.distance_km,
-    pickup_eta_mins: selectedEntry.eta_mins,
+    assigned_units,
+    assigned_unit: assigned_units[0],
+    pickup_distance_km: assigned_units[0].pickup_distance_km,
+    pickup_eta_mins: assigned_units[0].pickup_eta_mins,
     ambulance_audit: audit,
+  };
+}
+
+export async function assignNearestAvailableAmbulance(params: {
+  accidentLat: number;
+  accidentLng: number;
+  requiredTier: AmbulanceTier;
+  incidentId: string;
+}): Promise<{
+  assigned_unit: AssignedAmbulanceInfo | null;
+  pickup_distance_km: number | null;
+  pickup_eta_mins: number | null;
+  ambulance_audit: AmbulanceAuditEntry[];
+}> {
+  const res = await assignMultipleNearestAvailableAmbulances({
+    ...params,
+    count: 1,
+    allowMciOverflow: false,
+  });
+  return {
+    assigned_unit: res.assigned_unit,
+    pickup_distance_km: res.pickup_distance_km,
+    pickup_eta_mins: res.pickup_eta_mins,
+    ambulance_audit: res.ambulance_audit,
   };
 }

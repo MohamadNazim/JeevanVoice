@@ -104,17 +104,23 @@ export interface AssignedAmbulanceInfo {
   tier: AmbulanceTier;
   pickup_distance_km: number;
   pickup_eta_mins: number;
+  assigned_hospital_id?: string | null;
+  assigned_hospital_name?: string | null;
 }
 
 export interface HospitalMatchResult {
   recommended_hospital: MatchedHospital | null;
   stabilization_hospital: MatchedHospital | null;
+  target_hospitals?: MatchedHospital[];
   hospital_match_reason: string;
   partial_capability_match?: boolean;
   required_capabilities: CapabilityTag[];
   ambulance_tier: AmbulanceTier;
   ambulance_unit_id: string | null;
   assigned_ambulance: AssignedAmbulanceInfo | null;
+  assigned_units?: AssignedAmbulanceInfo[];
+  required_ambulances?: number;
+  is_mci?: boolean;
   ambulance_audit: AmbulanceAuditEntry[];
   hospital_audit: HospitalAuditEntry[];
   dispatch_mode: "simulated_108_unit";
@@ -153,6 +159,7 @@ export interface ClinicalEngineOutput {
   should_dispatch?: boolean;
   severity: Severity;
   victim_count: number;
+  critical_victim_count?: number;
   accident_signature: string;
   injuries: string[];
   clinical_flags: ClinicalFlags;
@@ -189,6 +196,9 @@ export interface Incident {
   needs_location_confirmation?: boolean;
   severity: Severity;
   victim_count: number;
+  critical_victim_count?: number;
+  required_ambulances?: number;
+  is_mci?: boolean;
   accident_signature?: string;
   injuries: string[];
   clinical_flags?: ClinicalFlags;
@@ -196,6 +206,7 @@ export interface Incident {
   ambulance_tier?: AmbulanceTier;
   ambulance_unit_id?: string | null;
   assigned_ambulance?: AssignedAmbulanceInfo | null;
+  assigned_units?: AssignedAmbulanceInfo[];
   ambulance_audit?: AmbulanceAuditEntry[];
   hospital_audit?: HospitalAuditEntry[];
   partial_capability_match?: boolean;
@@ -212,6 +223,7 @@ export interface Incident {
   eta_minutes: number | null;
   recommended_hospital?: MatchedHospital | null;
   stabilization_hospital?: MatchedHospital | null;
+  target_hospitals?: MatchedHospital[];
   hospital_match_reason?: string;
   reporter_count?: number;
   witness_reports?: WitnessReport[];

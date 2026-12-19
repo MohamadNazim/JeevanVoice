@@ -322,25 +322,42 @@ export default function DispatchMap({
       }).addTo(group);
     }
 
-    // Marker 1: Ambulance Base / Unit
-    if (amb) {
-      const ambMarker = L.marker([amb.latitude, amb.longitude], {
+    // Marker 1: Lead Ambulance + any additional MCI units
+    const allUnits =
+      selectedIncident.assigned_units && selectedIncident.assigned_units.length > 0
+        ? selectedIncident.assigned_units
+        : amb
+        ? [amb]
+        : [];
+
+    allUnits.forEach((unit, uIdx) => {
+      const ambMarker = L.marker([unit.latitude, unit.longitude], {
         icon: createAmbulanceDivIcon(),
-        zIndexOffset: 500,
+        zIndexOffset: 500 - uIdx,
       });
       ambMarker.bindTooltip(
-        `${amb.unit_id} (${amb.tier}) · ${amb.base_name}`,
+        `#${uIdx + 1} ${unit.unit_id} (${unit.tier}) · ${unit.base_name}`,
         { direction: "top" }
       );
       ambMarker.bindPopup(
         `<div style="font-family:'Plus Jakarta Sans',sans-serif;">
-          <div style="font-weight:700;font-size:13px;color:#22D3EE;">${amb.unit_id} (${amb.tier})</div>
-          <div style="font-size:12px;color:#CBD5E1;">${amb.base_name}</div>
-          <div style="font-size:12px;color:#F8FAFC;margin-top:4px;">Pickup: ${amb.pickup_distance_km} km · ${amb.pickup_eta_mins} min</div>
+          <div style="font-weight:700;font-size:13px;color:#22D3EE;">#${uIdx + 1} ${unit.unit_id} (${unit.tier})</div>
+          <div style="font-size:12px;color:#CBD5E1;">${unit.base_name}</div>
+          <div style="font-size:12px;color:#F8FAFC;margin-top:4px;">Pickup: ${unit.pickup_distance_km} km · ${unit.pickup_eta_mins} min</div>
         </div>`
       );
       ambMarker.addTo(group);
-    }
+
+      if (uIdx > 0) {
+        L.polyline(
+          [
+            [unit.latitude, unit.longitude],
+            [incLat, incLng],
+          ],
+          { color: "#38BDF8", weight: 2, dashArray: "6,6", opacity: 0.65 }
+        ).addTo(group);
+      }
+    });
 
     // Marker 2: Accident Scene (pulsing severity marker)
     const sevStyle = getSeverityStyle(selectedIncident.severity);

@@ -36,6 +36,7 @@ const CLINICAL_SCHEMA = {
       enum: ["RED", "AMBER", "GREEN", "NONE"],
     },
     victim_count: { type: Type.INTEGER },
+    critical_victim_count: { type: Type.INTEGER },
     accident_signature: { type: Type.STRING },
     injuries: { type: Type.ARRAY, items: { type: Type.STRING } },
     clinical_flags: {
@@ -304,12 +305,16 @@ function buildFallbackOutput(params: {
     ],
   };
 
+  const numMatch = lower.match(/\b(\d{1,2})\s*(people|persons|victims|injured|hurt|passengers|பேர்|लोग|घायल)/);
+  const parsedVictims = numMatch ? Math.max(1, Math.min(30, parseInt(numMatch[1], 10))) : 1;
+
   return {
     turn_intent,
     needs_clarification: false,
     should_dispatch: true,
     severity: hasRed ? "RED" : params.activeIncident?.severity ?? "AMBER",
-    victim_count: params.activeIncident?.victim_count ?? 1,
+    victim_count: params.activeIncident?.victim_count ?? parsedVictims,
+    critical_victim_count: hasRed ? parsedVictims : 0,
     accident_signature:
       params.activeIncident?.accident_signature ?? "unspecified_trauma",
     injuries: params.activeIncident?.injuries ?? (hasRed ? ["Severe Trauma"] : ["Trauma"]),
@@ -400,6 +405,7 @@ STRICT CLINICAL & CONVERSATIONAL RULES:
 4. ANSWER EXACT QUESTION FIRST: If the caller asks a specific first-aid question (e.g., "Should I remove his helmet?", "Can I give water?"), sentence 1 of spoken_response MUST directly answer that exact question calmly (never diagnose or prescribe medication).
 5. ZERO REPETITION & STRICT LANGUAGE LOCK:
    - ALL text fields (spoken_response, guidance_steps, cautions, first_aid_steps, next_checkin_prompt) MUST be in ${LANGUAGE_RULES[params.language]}.
+   - Extract accurate victim_count (integer >= 1; e.g., "10 people injured" -> 10) and critical_victim_count (how many are unconscious, severely bleeding, head-injured, or trapped). If mixed injuries without all-critical detail (e.g., "10 people injured with bleeding and fractures"), set critical_victim_count to roughly half (e.g., 5) or 0 if moderate.
    - Mention helmet removal ONLY if helmet_present=true OR caller explicitly mentions a bike/two-wheeler/helmet.
    - Mention water/fluids ONLY if unconscious=true, head_injury=true, severe_bleeding=true, or caller explicitly asks about giving water/food.
    - MINOR INJURY RULE: Isolated minor cuts/scrapes on a conscious, alert, breathing victim (e.g., "minor wrist cut", "small scrape") MUST set severe_bleeding=false and severity="GREEN" (or "AMBER" for moderate fracture) so it routes to BLS — NEVER RED/ALS unless bleeding is explicitly heavy/spurting or paired with red flags.
@@ -458,6 +464,10 @@ STRICT CLINICAL & CONVERSATIONAL RULES:
         severity: parsed.severity ?? "AMBER",
         victim_count:
           typeof parsed.victim_count === "number" ? parsed.victim_count : 1,
+        critical_victim_count:
+          typeof parsed.critical_victim_count === "number"
+            ? parsed.critical_victim_count
+            : undefined,
         accident_signature:
           parsed.accident_signature || "unspecified_trauma",
         injuries: Array.isArray(parsed.injuries) ? parsed.injuries : [],

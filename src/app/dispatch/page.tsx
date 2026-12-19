@@ -949,7 +949,12 @@ export default function DispatchPage() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(inc.assigned_units?.length ?? 0) > 1 && (
+                          <span className="font-mono-telemetry rounded-full border border-emergency-border bg-emergency-soft px-2 py-0.5 text-[11px] font-bold text-severity-red">
+                            MCI · {inc.assigned_units!.length} UNITS DISPATCHED
+                          </span>
+                        )}
                         <span className="font-mono-telemetry rounded-full border border-info-border bg-info-soft px-2 py-0.5 text-xs font-bold text-info">
                           {tier}
                         </span>
@@ -986,6 +991,28 @@ export default function DispatchPage() {
                             ? "Paramedic + EMT-A · Defib / O2 / Neuro-Trauma Kit"
                             : "EMT-A Crew · O2 / AED / Splint & Dressing Kit"}
                         </p>
+                        {(inc.assigned_units?.length ?? 0) > 1 && (
+                          <div className="mt-2 space-y-1 rounded-xl border border-border-subtle bg-surface-1 p-2">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-info">
+                              Assigned MCI Fleet ({inc.assigned_units!.length} Units)
+                            </div>
+                            <div className="grid max-h-28 grid-cols-1 gap-1 overflow-y-auto">
+                              {inc.assigned_units!.map((u, uIdx) => (
+                                <div
+                                  key={u.unit_id}
+                                  className="flex items-center justify-between gap-2 text-[11px]"
+                                >
+                                  <span className="font-mono-telemetry font-semibold text-primary">
+                                    #{uIdx + 1} {u.unit_id} ({u.tier})
+                                  </span>
+                                  <span className="font-mono-telemetry text-secondary">
+                                    {u.pickup_eta_mins}m{u.assigned_hospital_name ? ` → ${u.assigned_hospital_name}` : ""}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <p className="mt-2 text-xs text-muted">
@@ -1065,6 +1092,16 @@ export default function DispatchPage() {
                             {inc.stabilization_hospital.shortName} (
                             {inc.stabilization_hospital.distance_km} km)
                           </p>
+                        )}
+                        {(inc.target_hospitals?.length ?? 0) > 1 && (
+                          <div className="rounded-xl border border-severity-green-border bg-severity-green-soft/40 p-2 text-[11px] text-secondary">
+                            <span className="font-bold text-severity-green">
+                              MCI Split ({inc.target_hospitals!.length} Hospitals):{" "}
+                            </span>
+                            {inc.target_hospitals!
+                              .map((h) => `${h.shortName} (${h.eta_minutes}m)`)
+                              .join(" · ")}
+                          </div>
                         )}
                       </div>
                     ) : (

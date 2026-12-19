@@ -471,6 +471,7 @@ export async function POST(req: NextRequest) {
       ).length;
       const incidentLabel = `Incident #${sessionCount + 1}`;
 
+      const victimCount = Math.max(1, clinical.victim_count);
       const match = await matchHospitalForIncident({
         incidentId,
         latitude: lat,
@@ -478,7 +479,21 @@ export async function POST(req: NextRequest) {
         severity: clinical.severity === "NONE" ? "AMBER" : clinical.severity,
         injuries: clinical.injuries,
         clinicalFlags: clinical.clinical_flags,
+        victimCount,
+        criticalVictimCount: clinical.critical_victim_count,
       });
+
+      const unitCount = match.assigned_units?.length ?? (match.assigned_ambulance ? 1 : 0);
+      const firstEta = match.assigned_ambulance?.pickup_eta_mins ?? match.recommended_hospital?.eta_minutes ?? 6;
+      let finalSpoken = clinical.spoken_response;
+      if (unitCount > 1 && !new RegExp(`\\b${unitCount}\\b`).test(finalSpoken)) {
+        const mciPrefix: Record<LanguageCode, string> = {
+          ta: `${victimCount} பேருக்கு காயம் என்பதால் அவசர பெருவிபத்து நடவடிக்கையாக ${unitCount} ஆம்புலன்ஸ்கள் உடனே அனுப்பப்பட்டுள்ளன — முதல் ஆம்புலன்ஸ் சுமார் ${firstEta} நிமிடங்களில் வந்துவிடும். `,
+          hi: `${victimCount} लोगों के घायल होने के कारण हमने मास कैजुअल्टी रिस्पॉन्स में ${unitCount} एम्बुलेंस तुरंत भेज दी हैं — पहली एम्बुलेंस लगभग ${firstEta} मिनट में पहुंच जाएगी। `,
+          en: `Because ${victimCount} people are injured, we have triggered a Mass Casualty response and dispatched ${unitCount} ambulances — the first unit will arrive in about ${firstEta} minutes. `,
+        };
+        finalSpoken = `${mciPrefix[language]}${finalSpoken}`;
+      }
 
       const newIncident: Incident = {
         id: incidentId,
@@ -499,7 +514,10 @@ export async function POST(req: NextRequest) {
         location_name: locName,
         needs_location_confirmation: needsLocConfirm,
         severity: clinical.severity === "NONE" ? "AMBER" : clinical.severity,
-        victim_count: Math.max(1, clinical.victim_count),
+        victim_count: victimCount,
+        critical_victim_count: clinical.critical_victim_count,
+        required_ambulances: match.required_ambulances ?? Math.max(1, unitCount),
+        is_mci: Boolean(match.is_mci),
         accident_signature: clinical.accident_signature,
         injuries: clinical.injuries,
         clinical_flags: clinical.clinical_flags,
@@ -507,6 +525,7 @@ export async function POST(req: NextRequest) {
         ambulance_tier: match.ambulance_tier,
         ambulance_unit_id: match.ambulance_unit_id,
         assigned_ambulance: match.assigned_ambulance,
+        assigned_units: match.assigned_units ?? (match.assigned_ambulance ? [match.assigned_ambulance] : []),
         ambulance_audit: match.ambulance_audit,
         hospital_audit: match.hospital_audit,
         partial_capability_match: match.partial_capability_match,
@@ -516,13 +535,14 @@ export async function POST(req: NextRequest) {
         first_aid_steps: clinical.first_aid_steps,
         guidance_steps: clinical.guidance_steps,
         already_advised: clinical.new_advice_keys,
-        spoken_response: clinical.spoken_response,
+        spoken_response: finalSpoken,
         nearest_hospital: match.recommended_hospital?.name ?? null,
         hospital_lat: match.recommended_hospital?.lat ?? null,
         hospital_lng: match.recommended_hospital?.lng ?? null,
         eta_minutes: match.recommended_hospital?.eta_minutes ?? null,
         recommended_hospital: match.recommended_hospital,
         stabilization_hospital: match.stabilization_hospital,
+        target_hospitals: match.target_hospitals,
         hospital_match_reason: match.hospital_match_reason,
         reporter_count: 1,
         witness_reports: [
@@ -600,10 +620,11 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const { saved } = lockedResult;
+    const { saved, newIncident } = lockedResult;
+    const spokenForNew = newIncident.spoken_response;
     const tts =
       modality === "voice"
-        ? await synthesizeSpeechCascade(clinical.spoken_response, language)
+        ? await synthesizeSpeechCascade(spokenForNew, language)
         : {
             audioBase64: null,
             mimeType: null,
@@ -629,8 +650,8 @@ export async function POST(req: NextRequest) {
       storage: saved.storage,
       deduplicated: false,
       escalated: false,
-      spoken_response: clinical.spoken_response,
-      reply: clinical.spoken_response,
+      spoken_response: spokenForNew,
+      reply: spokenForNew,
       guidance_steps: clinical.guidance_steps,
       do_now: callerDoNow,
       do_not_do: callerDoNotDo,

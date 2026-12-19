@@ -5,7 +5,7 @@ import {
 } from "@/lib/incidentStore";
 import { getFallbackIncidents } from "@/lib/fallbackStore";
 import { matchHospitalForIncident } from "@/lib/hospitalMatcher";
-import { releaseAllUnits, releaseUnitByIncidentId } from "@/lib/ambulanceFleet";
+import { releaseAllUnits, releaseUnitById, releaseUnitByIncidentId } from "@/lib/ambulanceFleet";
 import { resetHospitalAvailability } from "@/lib/hospitalAvailability";
 import { DriverStatus, Incident, IncidentStatus } from "@/types/incident";
 
@@ -30,6 +30,7 @@ export async function PATCH(req: NextRequest) {
       driver_status?: DriverStatus;
       driver_brief_text?: string | null;
       dispatched_at?: string | null;
+      unit_id?: string;
     };
 
     try {
@@ -71,8 +72,12 @@ export async function PATCH(req: NextRequest) {
       } else if (body.driver_status === "TRANSPORTING") {
         patch.status = "EN_ROUTE";
       } else if (body.driver_status === "HANDOVER_COMPLETE") {
-        patch.status = "RESOLVED";
-        releaseUnitByIncidentId(body.id);
+        if (typeof body.unit_id === "string" && body.unit_id.trim()) {
+          releaseUnitById(body.unit_id.trim());
+        } else {
+          patch.status = "RESOLVED";
+          releaseUnitByIncidentId(body.id);
+        }
       }
     }
     if (body.driver_brief_text !== undefined) {
@@ -116,6 +121,8 @@ export async function PATCH(req: NextRequest) {
         severity: existing?.severity ?? "AMBER",
         injuries: existing?.injuries ?? [],
         clinicalFlags: existing?.clinical_flags,
+        victimCount: existing?.victim_count ?? 1,
+        criticalVictimCount: existing?.critical_victim_count,
         skipAmbulanceAssignment: Boolean(existing?.assigned_ambulance),
       });
       patch.recommended_hospital = match.recommended_hospital;

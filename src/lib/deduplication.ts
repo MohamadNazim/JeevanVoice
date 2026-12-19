@@ -8,6 +8,7 @@ import {
 } from "@/types/incident";
 import { haversineKm } from "@/lib/hospitals";
 import {
+  computeRequiredAmbulances,
   deriveRequiredCapabilities,
   determineAmbulanceTier,
   matchHospitalForIncident,
@@ -112,12 +113,28 @@ function formatDedupReply(params: {
   language: LanguageCode;
   escalated: boolean;
   incident: Incident;
+  addedUnits?: number;
 }): string {
   const eta =
     params.incident.assigned_ambulance?.pickup_eta_mins ??
     params.incident.eta_minutes ??
     6;
   const loc = params.incident.location_name || "your location";
+  const totalUnits =
+    params.incident.assigned_units?.length ??
+    params.incident.required_ambulances ??
+    1;
+  const added = params.addedUnits ?? 0;
+
+  if (added > 0) {
+    if (params.language === "ta") {
+      return `இதை அவசர பெருவிபத்து நடவடிக்கையாக உயர்த்தி மேலும் ${added} ஆம்புலன்ஸ்கள் அனுப்பப்பட்டுள்ளன — மொத்தம் ${totalUnits} ஆம்புலன்ஸ்கள் வந்து கொண்டிருக்கின்றன (முதல் ஆம்புலன்ஸ் ${eta} நிமிடங்கள்).`;
+    }
+    if (params.language === "hi") {
+      return `हमने इसे मास कैजुअल्टी रिस्पॉन्स में अपग्रेड करके ${added} अतिरिक्त एम्बुलेंस भेज दी हैं — अब कुल ${totalUnits} एम्बुलेंस रास्ते में हैं (पहली यूनिट ${eta} मिनट में)।`;
+    }
+    return `We have upgraded this to a Mass Casualty response and dispatched ${added} additional ambulances — ${totalUnits} units are now on the way (first unit ETA ${eta} minutes).`;
+  }
 
   if (params.language === "ta") {
     if (params.escalated) {
@@ -256,6 +273,8 @@ export async function checkCrossCallerDeduplication(params: {
     witness_reports: nextWitnessReports,
   };
 
+  let addedUnitsCount = 0;
+
   if (needsEscalation) {
     const escalatedSeverity: Severity =
       severityRank(params.clinical.severity) > severityRank(matched.severity)
@@ -265,8 +284,22 @@ export async function checkCrossCallerDeduplication(params: {
       existingTier === "ALS" || incomingTier === "ALS" ? "ALS" : "BLS";
     const note = `Escalated by caller #${nextReporterCount}: ${params.transcript.slice(0, 120)}`;
 
+    const existingUnits =
+      matched.assigned_units && matched.assigned_units.length > 0
+        ? matched.assigned_units
+        : matched.assigned_ambulance
+        ? [matched.assigned_ambulance]
+        : [];
+    const capInfo = computeRequiredAmbulances({
+      victimCount: mergedVictims,
+      criticalVictimCount: params.clinical.critical_victim_count,
+      severity: escalatedSeverity,
+    });
+    const deficit = Math.max(0, capInfo.required_ambulances - existingUnits.length);
+
     patch.severity = escalatedSeverity;
     patch.victim_count = mergedVictims;
+    patch.critical_victim_count = params.clinical.critical_victim_count ?? matched.critical_victim_count;
     patch.injuries = mergedInjuries;
     patch.als_required = finalTier === "ALS";
     patch.ambulance_tier = finalTier;
@@ -275,7 +308,7 @@ export async function checkCrossCallerDeduplication(params: {
     );
     patch.escalation_notes = [...(matched.escalation_notes ?? []), note];
 
-    if (capsExpanded && matched.latitude !== null && matched.longitude !== null) {
+    if ((capsExpanded || deficit > 0) && matched.latitude !== null && matched.longitude !== null) {
       const rematched = await matchHospitalForIncident({
         incidentId: matched.id,
         latitude: matched.latitude,
@@ -283,11 +316,30 @@ export async function checkCrossCallerDeduplication(params: {
         severity: escalatedSeverity,
         injuries: mergedInjuries,
         clinicalFlags: params.clinical.clinical_flags,
-        skipAmbulanceAssignment: true,
+        victimCount: mergedVictims,
+        criticalVictimCount: params.clinical.critical_victim_count,
+        additionalUnitsNeeded: deficit,
+        skipAmbulanceAssignment: deficit === 0,
       });
+
+      if (deficit > 0 && rematched.assigned_units && rematched.assigned_units.length > 0) {
+        const seenIds = new Set(existingUnits.map((u) => u.unit_id));
+        const newUnits = rematched.assigned_units.filter((u) => !seenIds.has(u.unit_id));
+        addedUnitsCount = newUnits.length;
+        const combined = [...existingUnits, ...newUnits];
+        patch.assigned_units = combined;
+        patch.required_ambulances = combined.length;
+        patch.is_mci = capInfo.is_mci || combined.length >= 3;
+        patch.ambulance_audit = [
+          ...(matched.ambulance_audit ?? []),
+          ...rematched.ambulance_audit,
+        ].slice(0, 12);
+      }
+
       if (rematched.recommended_hospital) {
         patch.recommended_hospital = rematched.recommended_hospital;
         patch.stabilization_hospital = rematched.stabilization_hospital;
+        patch.target_hospitals = rematched.target_hospitals;
         patch.hospital_match_reason = rematched.hospital_match_reason;
         patch.hospital_audit = rematched.hospital_audit;
         patch.partial_capability_match = rematched.partial_capability_match;
@@ -310,6 +362,7 @@ export async function checkCrossCallerDeduplication(params: {
       language: params.language,
       escalated: needsEscalation,
       incident: finalIncident,
+      addedUnits: addedUnitsCount,
     }),
     guidance_steps:
       params.clinical.guidance_steps.length > 0

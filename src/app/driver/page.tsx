@@ -115,6 +115,7 @@ export default function DriverMdtPage() {
   const [initialLoading, setInitialLoading] = useState(true);
   const [autoRead, setAutoRead] = useState(true);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [selectedUnitIdx, setSelectedUnitIdx] = useState(0);
 
   const syncChannelRef = useRef<BroadcastChannel | null>(null);
   const lastSpokenBriefKeyRef = useRef<string>("");
@@ -282,6 +283,7 @@ export default function DriverMdtPage() {
         body: JSON.stringify({
           id: activeMission.id,
           driver_status: nextStatus,
+          unit_id: selectedUnit?.unit_id,
         }),
       });
       if (res.ok) {
@@ -299,8 +301,17 @@ export default function DriverMdtPage() {
     }
   };
 
+  const mciUnits =
+    activeMission?.assigned_units && activeMission.assigned_units.length > 0
+      ? activeMission.assigned_units
+      : activeMission?.assigned_ambulance
+      ? [activeMission.assigned_ambulance]
+      : [];
+
+  const selectedUnit = mciUnits[selectedUnitIdx] ?? mciUnits[0] ?? null;
+
   const unitId =
-    activeMission?.assigned_ambulance?.unit_id ??
+    selectedUnit?.unit_id ??
     activeMission?.ambulance_unit_id ??
     "108-TN-STANDBY";
 
@@ -335,6 +346,24 @@ export default function DriverMdtPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {mciUnits.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1 rounded-full border border-border-subtle bg-surface-2 p-1">
+              {mciUnits.map((u, idx) => (
+                <button
+                  key={u.unit_id}
+                  type="button"
+                  onClick={() => setSelectedUnitIdx(idx)}
+                  className={`rounded-full px-2.5 py-1 font-mono-telemetry text-[11px] font-bold transition ${
+                    idx === selectedUnitIdx
+                      ? "bg-info-solid text-surface-0"
+                      : "text-secondary hover:text-primary"
+                  }`}
+                >
+                  #{idx + 1} {u.unit_id.split("-").slice(-2).join("-")}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             type="button"
             aria-pressed={autoRead}
