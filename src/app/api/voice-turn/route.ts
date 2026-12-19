@@ -58,8 +58,8 @@ function formatStepAdvanceReply(
 ): string {
   if (language === "ta") {
     return hasMore
-      ? `நல்லது. அடுத்ததாக: ${stepText} முடிந்ததும் 'சரி' என்று சொல்லுங்கள், அல்லது ஏதாவது மாற்றம் இருந்தால் சொல்லுங்கள்.`
-      : `நல்லது. அடுத்ததாக: ${stepText} 108 ஆம்புலன்ஸ் வந்து கொண்டிருக்கிறது. ஏதாவது உதவி தேவைப்பட்டால் சொல்லுங்கள்.`;
+      ? `சூப்பர், நல்லா பண்ணீங்க. அடுத்து, ${stepText} முடிச்சதும் 'ஓகே' சொல்லுங்க.`
+      : `சூப்பர், நல்லா பண்ணீங்க. அடுத்து, ${stepText} ஆம்புலன்ஸ் வந்துட்டே இருக்கு, வேற ஏதாவது உதவி வேணும்னா சொல்லுங்க.`;
   }
   if (language === "hi") {
     return hasMore
@@ -74,8 +74,8 @@ function formatStepAdvanceReply(
 function localizedDoNowFallback(language: LanguageCode): string[] {
   if (language === "ta") {
     return [
-      "அடிபட்டவரின் தலை மற்றும் கழுத்தை அசைக்காமல் நிலையாக வைத்திருங்கள்.",
-      "சுத்தமான துணியால் ரத்தம் வரும் இடத்தில் மெதுவாக அழுத்திப் பிடியுங்கள்.",
+      "அடிபட்டவங்க தலையையும் கழுத்தையும் சுத்தமா அசைக்காதீங்க, அப்படியே படுக்க வச்சிருங்க.",
+      "ரத்தம் வர்ற இடத்துல சுத்தமான துணி வச்சு நல்லா அழுத்திப் பிடிங்க. துணி நனைஞ்சா அதை எடுக்காம, அதுக்கு மேல இன்னொரு துணி வைங்க.",
     ];
   }
   if (language === "hi") {
@@ -93,8 +93,8 @@ function localizedDoNowFallback(language: LanguageCode): string[] {
 function localizedDoNotDoFallback(language: LanguageCode): string[] {
   if (language === "ta") {
     return [
-      "மயக்கத்தில் உள்ளவருக்கு தண்ணீர் அல்லது உணவு கொடுக்காதீர்கள்.",
-      "அவசரமாக கழுத்து அல்லது முதுகை அசைக்காதீர்கள்.",
+      "மயக்கமா இருக்குறவங்களுக்கு தண்ணியோ சாப்பாடோ எதுவும் குடிக்கக் கொடுக்காதீங்க.",
+      "அடிபட்டவங்க தலையையும் கழுத்தையும் சுத்தமா அசைக்காதீங்க.",
     ];
   }
   if (language === "hi") {
@@ -511,7 +511,7 @@ export async function POST(req: NextRequest) {
       let finalSpoken = clinical.spoken_response;
       if (unitCount > 1 && !new RegExp(`\\b${unitCount}\\b`).test(finalSpoken)) {
         const mciPrefix: Record<LanguageCode, string> = {
-          ta: `${victimCount} பேருக்கு காயம் என்பதால் அவசர பெருவிபத்து நடவடிக்கையாக ${unitCount} ஆம்புலன்ஸ்கள் உடனே அனுப்பப்பட்டுள்ளன — முதல் ஆம்புலன்ஸ் சுமார் ${firstEta} நிமிடங்களில் வந்துவிடும். `,
+          ta: `${victimCount} பேருக்கு அடிபட்டுருக்குன்றதால உடனே ${unitCount} ஆம்புலன்ஸ் அனுப்பிட்டோம். முதல் ஆம்புலன்ஸ் இன்னும் ${firstEta} நிமிஷத்துல வந்துரும். `,
           hi: `${victimCount} लोगों के घायल होने के कारण हमने मास कैजुअल्टी रिस्पॉन्स में ${unitCount} एम्बुलेंस तुरंत भेज दी हैं — पहली एम्बुलेंस लगभग ${firstEta} मिनट में पहुंच जाएगी। `,
           en: `Because ${victimCount} people are injured, we have triggered a Mass Casualty response and dispatched ${unitCount} ambulances — the first unit will arrive in about ${firstEta} minutes. `,
         };

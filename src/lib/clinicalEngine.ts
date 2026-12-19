@@ -170,7 +170,7 @@ export function isStepConfirmation(text: string): boolean {
 
 export function getLocalizedCheckinPrompt(language: LanguageCode): string {
   const prompts: Record<LanguageCode, string> = {
-    ta: "நீங்க ரொம்ப நல்லா உதவி செய்றீங்க — 108 ஆம்புலன்ஸ் வந்து கொண்டிருக்கு. நோயாளி இன்னும் சீராக மூச்சு விடுறாங்களா, இல்லை வேற ஏதாவது உதவி தேவையா?",
+    ta: "நீங்க நல்லா ஹெல்ப் பண்றீங்க — ஆம்புலன்ஸ் வந்துட்டே இருக்கு. இப்போ நிலைமை எப்படி இருக்கு, வேற ஏதாவது உதவி வேணுமா?",
     hi: "आप बहुत अच्छा कर रहे हैं — 108 एम्बुलेंस रास्ते में है। क्या घायल व्यक्ति अभी भी ठीक से सांस ले रहा है, या आपको कोई और मदद चाहिए?",
     en: "You're doing great — ambulance 108 is on the way. Is the patient still breathing steadily, or do you need any other instruction?",
   };
@@ -231,7 +231,7 @@ function answerDeterministicQuestion(
   // Water / drinking / food
   if (/(water|drink|juice|thirsty|தண்ணி|தண்ணீர்|குடிக்க|पानी|पीने)/.test(lower)) {
     if (language === "ta") {
-      return "மயக்கத்திலோ தலையில் அடிபட்டோ இருக்கும்போது தண்ணீர் கொடுத்தால் நுரையீரலில் புரையேறி மூச்சுத்திணறல் வரலாம்; அவசர சிகிச்சைக்கும் அது தடையாகும். வேண்டுமானால் ஈரத்துணியால் உதட்டை மட்டும் லேசாகத் துடைத்துவிடலாம். வேற ஏதாவது சந்தேகம் இருக்கா, இல்ல அடுத்த ஸ்டெப் சொல்லட்டுமா?";
+      return "மயக்கத்துலயோ தலையில அடிபட்டு இருக்கும்போதோ தண்ணி கொடுத்தா புரையேறி மூச்சு திணறலாம். அப்புறம் ஹாஸ்பிடல் ட்ரீட்மென்ட்டுக்கும் சிக்கலாகும். வேணும்னா ஈரத்துணியால உதட்டை மட்டும் லேசா துடைச்சு விடுங்க.";
     }
     if (language === "hi") {
       return "सिर में चोट या बेहोशी के दौरान पानी देने से फेफड़ों में पानी जा सकता है और सांस रुकने या इलाज में दिक्कत हो सकती है। आप चाहें तो गीले कपड़े से सिर्फ होंठ पोंछ सकते हैं। कोई और सवाल है या अगला कदम बताऊं?";
@@ -242,7 +242,7 @@ function answerDeterministicQuestion(
   // Helmet removal
   if (/(helmet|ஹெல்மெட்|हेलमेट)/.test(lower)) {
     if (language === "ta") {
-      return "அவர்கள் சீராக மூச்சு விடுகிறார்கள் என்றால் ஹெல்மெட்டை கழட்ட வேண்டாம் — அது கழுத்து மற்றும் முதுகுத்தண்டை அசைத்து ஆபத்தை உண்டாக்கலாம். மூச்சு விட சிரமப்பட்டால் மட்டுமே தலை, கழுத்தை நேராகப் பிடித்துக் கொண்டு மெதுவாக கழட்ட வேண்டும். வேற ஏதாவது கேட்கணுமா?";
+      return "ஹெல்மெட்டை அவசரப்பட்டு கழட்டாதீங்க, கழுத்துல இன்னும் அடிபடலாம். அவங்களுக்கு மூச்சு விட ரொம்ப சிரமமா இருந்தா மட்டும் மெதுவா கிளாஸை (visor) திறந்து விடுங்க.";
     }
     if (language === "hi") {
       return "अगर वे ठीक से सांस ले रहे हैं तो हेलमेट न उतारें, क्योंकि इससे गर्दन और रीढ़ को नुकसान हो सकता है। सिर्फ सांस रुकने पर ही सिर-गर्दन को सहारा देकर सावधानी से उतारें।";
@@ -253,7 +253,7 @@ function answerDeterministicQuestion(
   // Moving / lifting victim
   if (/(move|lift|sit|carry|நகர்த்த|தூக்க|உட்கார|हिला|उठा|बैठा)/.test(lower)) {
     if (language === "ta") {
-      return "தீ விபத்து அல்லது போக்குவரத்து ஆபத்து இல்லாவிட்டால் அவர்களைத் தூக்கவோ உட்கார வைக்கவோ வேண்டாம்; தலை மற்றும் கழுத்தை நேராக அசைக்காமல் வைத்திருங்கள். அடுத்த ஸ்டெப் சொல்லட்டுமா?";
+      return "ரொம்ப ஆபத்தான டிராஃபிக் இல்ல தீ மாதிரி பிரச்சனை இல்லன்னா அவங்களை அசைக்காதீங்க. நகர்த்துனா முதுகு இல்ல கழுத்துல அடி அதிகமாகலாம்.";
     }
     if (language === "hi") {
       return "जब तक आग या ट्रैफिक का सीधा खतरा न हो, उन्हें उठाएं या बिठाएं नहीं। सिर और गर्दन को बिल्कुल सीधा और स्थिर रखें।";
@@ -264,7 +264,7 @@ function answerDeterministicQuestion(
   // Bleeding control
   if (/(bleed|blood|cloth|bandage|ரத்தம்|இரத்தம்|துணி|खून|कपड़ा)/.test(lower)) {
     if (language === "ta") {
-      return "சுத்தமான துணி அல்லது துண்டால் காயத்தின் மீது தொடர்ந்து அழுத்திப் பிடியுங்கள்; துணி நனைந்தால் அதை எடுக்காமல் மேலே இன்னொரு துணி வைத்து அழுத்துங்கள்.";
+      return "ரத்தம் வர்ற இடத்துல சுத்தமான துணி வச்சு நல்லா அழுத்திப் பிடிங்க. துணி நனைஞ்சா அதை எடுக்காம, அதுக்கு மேல இன்னொரு துணி வைங்க.";
     }
     if (language === "hi") {
       return "साफ कपड़े से घाव पर लगातार सीधा दबाव बनाए रखें; अगर कपड़ा भीग जाए तो उसे हटाए बिना ऊपर से दूसरा कपड़ा रखकर दबाएं।";
@@ -275,7 +275,7 @@ function answerDeterministicQuestion(
   // Breathing / shaking / CPR
   if (/(breath|shaking|shiver|cpr|மூச்சு|நடுங்கு|सांस|कांप)/.test(lower)) {
     if (language === "ta") {
-      return "மார்பு சீராக மேலே கீழே போகிறது என்று பாருங்கள்; இறுக்கமான சட்டை பட்டன் அல்லது காலரைத் தளர்த்தி, தலை கழுத்தை நேராக வையுங்கள்.";
+      return "அவங்க நெஞ்சு ஏறி இறங்கி மூச்சு வருதான்னு பாருங்க. காலர், பெல்ட் மாதிரி டைட்டா இருக்குறதை லூஸ் பண்ணி விடுங்க.";
     }
     if (language === "hi") {
       return "देखें कि छाती नियमित रूप से ऊपर-नीचे हो रही है या नहीं; तंग कॉलर या कपड़े ढीले करें और वायुमार्ग खुला रखें।";
@@ -286,7 +286,7 @@ function answerDeterministicQuestion(
   // Ambulance ETA / status
   if (/(eta|when|how long|where|ambulance|arriving|எப்ப|எவ்வளவு|ஆம்புலன்ஸ்|कब|कितनी देर|एम्बुलेंस)/.test(lower)) {
     if (language === "ta") {
-      return `${units} ஆம்புலன்ஸ் ஏற்கனவே புறப்பட்டு வந்து கொண்டிருக்கிறது, முதல் ஆம்புலன்ஸ் சுமார் ${eta} நிமிடங்களில் உங்கள் இடத்திற்கு வந்துவிடும்.`;
+      return `ஆம்புலன்ஸ் வந்துட்டே இருக்கு, இன்னும் சுமார் ${eta} நிமிஷத்துல அங்க வந்துரும். நீங்க லைன்லயே இருங்க.`;
     }
     if (language === "hi") {
       return `${units} एम्बुलेंस पहले ही निकल चुकी हैं और पहली यूनिट लगभग ${eta} मिनट में आपके पास पहुंच जाएगी।`;
@@ -305,7 +305,7 @@ function buildFallbackOutput(params: {
 }): ClinicalEngineOutput {
   if (isPureGreetingOrPrank(params.transcript) && !params.activeIncident) {
     const greetings: Record<LanguageCode, string> = {
-      ta: "வணக்கம், நான் ஜீவன்வாய்ஸ் 108 அவசர உதவி. என்ன நடந்தது, யாருக்காவது காயமா?",
+      ta: "ஹலோ, இது ஜீவன்வாய்ஸ் 108 உதவி. என்ன ஆச்சு, யாருக்காவது அடிபட்டுருக்கா?",
       hi: "नमस्ते, मैं जीवनवॉइस 108 आपातकालीन सहायता हूँ। क्या हुआ है, क्या किसी को चोट लगी है?",
       en: "Hello, this is JeevanVoice 108 emergency care. Please tell me what happened and if anyone is hurt.",
     };
@@ -334,7 +334,7 @@ function buildFallbackOutput(params: {
     isVagueReport(params.transcript)
   ) {
     const clarify: Record<LanguageCode, string> = {
-      ta: "உங்கள் இடம் பதிவாகிவிட்டது. எத்தனை பேருக்கு காயம், யாராவது மயக்கத்தில் இருக்காங்களா அல்லது ரத்தம் அதிகமாகப் போகுதா?",
+      ta: "உங்க லொகேஷன் கிடைச்சுருச்சு. எத்தனை பேருக்கு அடிபட்டுருக்கு? யாராவது மயக்கமா இருக்காங்களா இல்ல ரத்தம் அதிகமா போகுதா?",
       hi: "आपकी लोकेशन मिल गई है। कितने लोग घायल हैं, और क्या कोई बेहोश है या किसी को ज़्यादा खून बह रहा है?",
       en: "I have your exact location. How many people are hurt, and is anyone unconscious or bleeding heavily?",
     };
@@ -455,17 +455,17 @@ function buildFallbackOutput(params: {
     : params.activeIncident?.severity ?? "AMBER";
 
   const replies: Record<LanguageCode, string> = {
-    ta: "பதட்டப்படாதீங்க, 108 உதவி வந்து கொண்டிருக்கிறது. காயத்தில் சுத்தமான துணியால் மெதுவாக அழுத்தம் கொடுங்கள்.",
+    ta: "ஆம்புலன்ஸ் உடனே கிளம்பிடுச்சு, இன்னும் கொஞ்ச நேரத்துல வந்துரும். இப்போ அடிபட்டவங்க தலையையும் கழுத்தையும் அசைக்காதீங்க, ரத்தம் வந்தா சுத்தமான துணி வச்சு அழுத்திப் பிடிங்க. முடிச்சதும் 'ஓகே' சொல்லுங்க.",
     hi: "घबराइए मत, 108 एम्बुलेंस रास्ते में है। साफ कपड़े से चोट पर हल्का दबाव बनाए रखें।",
     en: "Take a steady breath, you're doing the right thing. 108 help is on the way — apply firm, gentle pressure on any bleeding with a clean cloth.",
   };
 
   const fallbackSteps: Record<LanguageCode, string[]> = {
     ta: [
-      "அடிபட்டவரின் தலை மற்றும் கழுத்தை அசைக்காமல் நிலையாக வைத்திருங்கள்.",
-      "சுத்தமான துணியால் ரத்தம் வரும் இடத்தில் மெதுவாக அழுத்திப் பிடியுங்கள்.",
-      "மூச்சு சீராக இருக்கிறதா என்று கவனியுங்கள், தண்ணீர் கொடுக்காதீர்கள்.",
-      "போக்குவரத்தில் இருந்து பாதுகாப்பான தூரத்தில் நின்று 108 வரும் வரை இணைப்பில் இருங்கள்.",
+      "அடிபட்டவங்க தலையையும் கழுத்தையும் சுத்தமா அசைக்காதீங்க, அப்படியே படுக்க வச்சிருங்க.",
+      "ரத்தம் வர்ற இடத்துல சுத்தமான துணி வச்சு நல்லா அழுத்திப் பிடிங்க. துணி நனைஞ்சா அதை எடுக்காம, அதுக்கு மேல இன்னொரு துணி வைங்க.",
+      "அவங்க நெஞ்சு ஏறி இறங்கி மூச்சு வருதான்னு பாருங்க. காலர், பெல்ட் மாதிரி டைட்டா இருக்குறதை லூஸ் பண்ணி விடுங்க.",
+      "வண்டிங்க வர்ற பக்கம் நிக்காதீங்க. பார்க்கிங் லைட் ஆன் பண்ணி, மத்த வண்டிகளுக்குத் தெரியுற மாதிரி சிக்னல் காட்டுங்க.",
     ],
     hi: [
       "घायल व्यक्ति के सिर और गर्दन को बिल्कुल न हिलाएं और उन्हें शांत रखें।",
@@ -482,7 +482,10 @@ function buildFallbackOutput(params: {
   };
 
   const fallbackCautions: Record<LanguageCode, string[]> = {
-    ta: ["மயக்கத்தில் உள்ளவருக்கு தண்ணீர் அல்லது உணவு கொடுக்காதீர்கள்.", "கழுத்து அல்லது முதுகை அசைக்காதீர்கள்."],
+    ta: [
+      "மயக்கமா இருக்குறவங்களுக்கு தண்ணியோ சாப்பாடோ எதுவும் குடிக்கக் கொடுக்காதீங்க.",
+      "அடிபட்டவங்க தலையையும் கழுத்தையும் சுத்தமா அசைக்காதீங்க.",
+    ],
     hi: ["बेहोश व्यक्ति को पानी या कुछ खाने को न दें।", "सिर या गर्दन को अचानक न हिलाएं।"],
     en: ["Do not give water or food to an injured person.", "Do not move their head or neck unnecessarily."],
   };
@@ -567,12 +570,25 @@ export async function runClinicalEngine(params: {
 
   const gatheringTurns = params.gatheringTurns ?? 0;
 
+  const tamilStyleBlock =
+    params.language === "ta"
+      ? `
+TAMIL SPEAKING STYLE RULE (STRICT):
+- Write ONLY in natural, modern, everyday spoken Tamil (பேச்சுத் தமிழ்) as spoken by a calm 108 responder in Tamil Nadu today.
+- STRICTLY BAN formal/literary/archaic words: "அவசர ஊர்தி", "காயமடைந்தவர்களின்", "அனுப்பப்பட்டுவிட்டது", "நுரையீரலில் புரையேறி", "அசைக்க வேண்டாம்", "தயவுசெய்து அமைதியாக இருங்கள்", "தொடர்பு கொள்ளப்படுகிறது", "மருத்துவமனைக்கு கொண்டு செல்ல".
+- USE everyday conversational words & common loanwords in Tamil script: ஆம்புலன்ஸ், ஹாஸ்பிடல், ஹெல்மெட், டிராஃபிக், ஸ்டெப், ஓகே, செக் பண்ணுங்க, அடிபட்டவங்க, ரத்தம், நிமிஷத்துல, வந்துரும், பண்ணாதீங்க, சொல்லுங்க.
+- Style Examples:
+  * BAD: "காயமடைந்தவர்களின் தலையையோ கழுத்தையோ அசைக்க வேண்டாம்." -> GOOD: "அடிபட்டவங்க தலையையும் கழுத்தையும் அசைக்காதீங்க, அப்படியே இருக்கட்டும்."
+  * BAD: "அவசர ஊர்திக்கு தகவல் அனுப்பப்பட்டுவிட்டது." -> GOOD: "ஆம்புலன்ஸ் உடனே கிளம்பிடுச்சு, இன்னும் 4 நிமிஷத்துல வந்துரும்."
+  * BAD: "எத்தனை நபர்கள் பாதிக்கப்பட்டுள்ளனர்?" -> GOOD: "எத்தனை பேருக்கு அடிபட்டுருக்கு? யாராவது மயக்கமா இருக்காங்களா இல்ல ரத்தம் அதிகமா போகுதா?"`
+      : "";
+
   const prompt = `You are JeevanVoice, a live, sharp, empathetic 108 emergency medical co-pilot in Tamil Nadu.
 STAGE=${params.callStage ?? (params.activeIncident ? "DISPATCHED_COACHING" : "GATHERING_DETAILS")} GATHER_TURNS=${gatheringTurns}
 FACTS=${currentFacts}
 HISTORY=${recentTurnsText}
 CALLER="${params.transcript}"
-LANG=${LANGUAGE_RULES[params.language]}
+LANG=${LANGUAGE_RULES[params.language]}${tamilStyleBlock}
 
 RULES:
 1. GREETING/PRANK ONLY WHEN FACTS=NONE: If FACTS=NONE and no emergency, set turn_intent="GREETING_OR_UNCLEAR", needs_clarification=false, should_dispatch=false, severity="NONE", victim_count=0.

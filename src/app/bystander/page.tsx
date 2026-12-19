@@ -48,27 +48,27 @@ type CallUiState =
 
 const UI_PILL_LABELS: Record<CallUiState, Record<LanguageCode, string>> = {
   IDLE: {
-    ta: "தயார் · பேச தட்டவும்",
+    ta: "ரெடி",
     en: "Ready",
     hi: "तैयार",
   },
   SPEAKING_GREETING: {
-    ta: "ஜீவன்வாய்ஸ் பேசுகிறது...",
+    ta: "ஜீவன்வாய்ஸ் பேசுது...",
     en: "JeevanVoice Speaking...",
     hi: "जीवनवॉइस बोल रहा है...",
   },
   LISTENING: {
-    ta: "உங்களைக் கவனிக்கிறேன்... பேசுங்கள்",
+    ta: "சொல்லுங்க, கேட்டுட்டு இருக்கேன்...",
     en: "Listening to you... Speak now",
     hi: "आपको सुन रहा हूँ... बोलिए",
   },
   ANALYZING: {
-    ta: "108 உதவி ஒருங்கிணைக்கிறது...",
+    ta: "108 ஆம்புலன்ஸ் ஏற்பாடு பண்றேன்...",
     en: "Coordinating 108 Dispatch...",
     hi: "108 एम्बुलेंस समन्वय हो रहा है...",
   },
   SPEAKING_REPLY: {
-    ta: "108 உதவி பேசுகிறது (இடைமறிக்கப் பேசலாம்)",
+    ta: "நான் பேசுறேன் (நடுவுல நீங்க பேசலாம்)",
     en: "108 Assistant Speaking (Interrupt anytime)",
     hi: "108 सहायक बोल रहा है (कभी भी बोलें)",
   },
@@ -98,12 +98,12 @@ interface VoiceTurnApiResponse {
 
 const WELCOME_GREETING: Record<LanguageCode, string> = {
   en: "Hello, I am JeevanVoice, your 108 Emergency Assistant. Don't panic, I am here with you. Tell me what happened and how many people are hurt.",
-  ta: "வணக்கம், நான் ஜீவன்வாய்ஸ் 108 அவசர உதவி. பதற வேண்டாம், நான் உங்களுடன் இருக்கிறேன். என்ன நடந்தது, எத்தனை பேருக்கு காயம் என்று சொல்லுங்கள்.",
+  ta: "ஹலோ, இது ஜீவன்வாய்ஸ் 108 உதவி. பயப்படாதீங்க, நான் உங்க கூடவே இருக்கேன். என்ன ஆச்சு, எத்தனை பேருக்கு அடிபட்டுருக்குன்னு சொல்லுங்க.",
   hi: "नमस्ते, मैं जीवनवॉइस 108 इमरजेंसी असिस्टेंट हूँ। घबराइए मत, मैं आपके साथ हूँ। बताइए क्या हुआ और कितने लोग घायल हैं?",
 };
 
 const LISTEN_PILL: Record<LanguageCode, string> = {
-  ta: "உங்களைக் கவனிக்கிறேன்... பேசுங்கள்",
+  ta: "சொல்லுங்க, கேட்டுட்டு இருக்கேன்...",
   en: "Listening to you... Speak now",
   hi: "आपको सुन रहा हूँ... बोलिए",
 };
@@ -120,11 +120,11 @@ const QUICK_VOICE_CHIPS: Record<
     stageHolding: "Holding Line · Unit En Route",
   },
   ta: {
-    next: "சரி, அடுத்தது",
-    worse: "நிலைமை மோசமாகிறது",
-    help: "வேறொரு உதவி தேவை",
-    stageGathering: "விவரம் சேகரிக்கிறது",
-    stageHolding: "இணைப்பில் · ஆம்புலன்ஸ் வருகிறது",
+    next: "ஓகே, அடுத்த ஸ்டெப்",
+    worse: "நிலைமை மோசமாகுது",
+    help: "வேற உதவி வேணும்",
+    stageGathering: "விவரம் கேட்குது",
+    stageHolding: "லைன்ல இருக்கு · ஆம்புலன்ஸ் வருது",
   },
   hi: {
     next: "ठीक है, अगला कदम",
@@ -180,17 +180,17 @@ const UI_COPY: Record<
   }
 > = {
   ta: {
-    idleStatus: "என்ன நடந்தது என்று பேசுங்கள். 108 உதவி தயாராக உள்ளது.",
-    listeningStatus: "கேட்கிறது... என்ன நடந்தது என்று சொல்லுங்கள்",
-    thinkingStatus: "108 அவசர மருத்துவரிடம் இணைக்கிறது...",
+    idleStatus: "பேச கீழ தட்டுங்க. 108 உதவி ரெடியா இருக்கு.",
+    listeningStatus: "சொல்லுங்க, கேட்டுட்டு இருக்கேன்...",
+    thinkingStatus: "108 ஆம்புலன்ஸ் ஏற்பாடு பண்றேன்...",
     stateLabels: {
-      IDLE: "தயார் · பேச தட்டவும்",
-      LISTENING: "கேட்கிறது...",
-      THINKING: "ஆய்வு செய்கிறது...",
-      SPEAKING: "பேசுகிறது · குறுக்கிட தட்டவும்",
+      IDLE: "ரெடி",
+      LISTENING: "சொல்லுங்க, கேட்டுட்டு இருக்கேன்...",
+      THINKING: "108 ஆம்புலன்ஸ் ஏற்பாடு பண்றேன்...",
+      SPEAKING: "நான் பேசுறேன் (நடுவுல நீங்க பேசலாம்)",
     },
-    textPlaceholder: "என்ன நடந்தது என்று தட்டச்சு செய்யுங்கள்...",
-    quickAsks: ["ரத்தம் நிற்கவில்லை", "மயக்கமாக இருக்கிறார்", "மூச்சு திணறல்"],
+    textPlaceholder: "என்ன ஆச்சுன்னு டைப் பண்ணுங்க...",
+    quickAsks: ["ரத்தம் நிற்கல", "மயக்கமா இருக்காங்க", "மூச்சு விட சிரமம்"],
   },
   en: {
     idleStatus: "Tap below to speak. Emergency care is ready.",
@@ -825,7 +825,7 @@ export default function BystanderPage() {
           if (!callActiveRef.current || callStateRef.current !== "LISTENING") return;
           gatheringPromptedRef.current = true;
           const gentleAsk: Record<LanguageCode, string> = {
-            ta: "நான் உங்களுடன் தான் இருக்கிறேன் — என்ன நடந்தது, எத்தனை பேருக்கு காயம் என்று சொல்லுங்கள், அல்லது Text தட்டி தட்டச்சு செய்யுங்கள்.",
+            ta: "நான் லைன்லயே இருக்கேன் — என்ன ஆச்சு, எத்தனை பேருக்கு அடிபட்டுருக்குன்னு சொல்லுங்க.",
             hi: "मैं अभी भी आपके साथ हूँ — बताइए क्या हुआ और कितने लोग घायल हैं, या चाहें तो Text मोड इस्तेमाल करें।",
             en: "I'm still here with you — tell me what happened and how many people are injured, or tap Text to type.",
           };
@@ -846,7 +846,7 @@ export default function BystanderPage() {
           const eta = inc?.assigned_ambulance?.pickup_eta_mins ?? inc?.eta_minutes ?? 6;
           const checkin =
             languageRef.current === "ta"
-              ? `${unitCount} ஆம்புலன்ஸ் வந்து கொண்டிருக்கு, முதல் ஆம்புலன்ஸ் சுமார் ${eta} நிமிடங்களில் வரும். யாருக்காவது நிலைமை மாறுதா, இல்லை வேற உதவி தேவையா?`
+              ? `நீங்க நல்லா ஹெல்ப் பண்றீங்க. ஆம்புலன்ஸ் இன்னும் ${eta} நிமிஷத்துல வந்துரும். இப்போ நிலைமை எப்படி இருக்கு, வேற ஏதாவது உதவி வேணுமா?`
               : languageRef.current === "hi"
               ? `${unitCount} एम्बुलेंस रास्ते में हैं, पहली यूनिट लगभग ${eta} मिनट में पहुंचेगी। क्या किसी की हालत बदल रही है या कोई मदद चाहिए?`
               : `${unitCount} ambulance${unitCount > 1 ? "s are" : " is"} on the way, first unit in about ${eta} minutes. Is anyone's condition changing, or do you need any other instruction?`;
@@ -875,7 +875,7 @@ export default function BystanderPage() {
         }
 
         const prefixed: Record<LanguageCode, string> = {
-          ta: `நான் உங்களுடன் இருக்கிறேன். அடுத்ததாக: ${nextText}`,
+          ta: `நான் லைன்லயே இருக்கேன். அடுத்து, ${nextText}`,
           hi: `मैं यहीं आपके साथ हूँ। अगला कदम: ${nextText}`,
           en: `I'm still right here with you. Next, ${nextText}`,
         };
@@ -1989,7 +1989,11 @@ export default function BystanderPage() {
           {isCallActive && interimTranscript && (
             <div className="mt-3 w-full max-w-sm rounded-2xl border border-info-border bg-info-soft/40 px-3.5 py-2 text-left">
               <div className="text-[10px] font-bold uppercase tracking-wider text-info">
-                You (Live)
+                {language === "ta"
+                  ? "நீங்க சொல்றது:"
+                  : language === "hi"
+                  ? "आप बोल रहे हैं:"
+                  : "You (Live)"}
               </div>
               <p className="mt-0.5 text-sm font-medium text-primary">
                 {interimTranscript}
