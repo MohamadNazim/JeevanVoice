@@ -1,11 +1,8 @@
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 import { LanguageCode, TtsStatus } from "@/types/incident";
 
-const TTS_MODELS = ["gemini-3.8-flash-lite-tts"] as const;
-const TTS_TIMEOUT_MS = 2500;
-const EDGE_TIMEOUT_MS = 4000;
-const MAX_CACHE_SIZE = 100;
-const COOLDOWN_MS = 60_000;
+const EDGE_TIMEOUT_MS = 4500;
+const MAX_CACHE_SIZE = 50;
 
 export type TtsMimeType = "audio/wav" | "audio/mpeg";
 export type TtsProvider = "gemini" | "edge_neural";
@@ -31,7 +28,6 @@ const EDGE_VOICES: Record<LanguageCode, string> = {
 
 // In-memory LRU cache (Map preserves insertion order; delete+set refreshes recency)
 const ttsCache = new Map<string, TtsCacheEntry>();
-let ttsCooldownUntil = 0;
 
 export function createWavBufferFromPcm(
   pcmData: Buffer,
@@ -109,139 +105,6 @@ function setCachedTts(key: string, entry: TtsCacheEntry): void {
     }
   }
   ttsCache.set(key, entry);
-}
-
-async function synthesizeWithGemini(
-  cleanText: string,
-  language: LanguageCode
-): Promise<{ entry: TtsCacheEntry | null; rateLimited: boolean }> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey.includes("your_gemini_api_key")) {
-    return { entry: null, rateLimited: false };
-  }
-
-  if (Date.now() < ttsCooldownUntil) {
-    return { entry: null, rateLimited: true };
-  }
-
-  let rateLimitedCount = 0;
-
-  for (const model of TTS_MODELS) {
-    const startedAt = Date.now();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TTS_TIMEOUT_MS);
-
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: cleanText,
-                  speech_metadata: {
-                    style:
-                      "warm, calm, empathetic, steady 108 emergency dispatcher",
-                  },
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: {
-                  voiceName: "Kore",
-                },
-              },
-            },
-          },
-        }),
-      });
-
-      const latencyMs = Date.now() - startedAt;
-
-      if (!res.ok) {
-        if (res.status === 429 || res.status === 503) {
-          rateLimitedCount += 1;
-        }
-        const errBody = await res.text().catch(() => "");
-        console.error(
-          `[TTS] ${model} HTTP ${res.status} (${latencyMs}ms): ${errBody.slice(0, 220)}`
-        );
-        continue;
-      }
-
-      const json = (await res.json()) as {
-        candidates?: {
-          content?: {
-            parts?: {
-              inlineData?: { data?: string; mimeType?: string };
-            }[];
-          };
-        }[];
-      };
-
-      const parts = json.candidates?.[0]?.content?.parts ?? [];
-      const audioPart = parts.find((p) => p.inlineData?.data);
-      if (!audioPart?.inlineData?.data) {
-        continue;
-      }
-
-      const rawBuf = Buffer.from(audioPart.inlineData.data, "base64");
-      const isRiff =
-        rawBuf.length >= 4 && rawBuf.subarray(0, 4).toString("ascii") === "RIFF";
-      const wavBuf = isRiff
-        ? rawBuf
-        : createWavBufferFromPcm(rawBuf, 24000, 1, 16);
-
-      console.info(
-        JSON.stringify({
-          tag: "TTS",
-          provider: "gemini",
-          model,
-          lang: language,
-          chars: cleanText.length,
-          latencyMs,
-          bytes: wavBuf.length,
-          isRiff,
-        })
-      );
-
-      return {
-        entry: {
-          audioBase64: wavBuf.toString("base64"),
-          mimeType: "audio/wav",
-          provider: "gemini",
-        },
-        rateLimited: false,
-      };
-    } catch (err) {
-      const latencyMs = Date.now() - startedAt;
-      if (err instanceof Error && err.name === "AbortError") {
-        rateLimitedCount += 1;
-      }
-      console.error(`[TTS] ${model} failed (${latencyMs}ms):`, err);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  if (rateLimitedCount >= TTS_MODELS.length) {
-    ttsCooldownUntil = Date.now() + COOLDOWN_MS;
-    console.warn("[TTS] Gemini TTS unavailable/429/timeout — entering 60s cooldown, falling back to Edge Neural.");
-  }
-
-  return { entry: null, rateLimited: rateLimitedCount > 0 };
 }
 
 export async function synthesizeWithEdgeNeural(
@@ -353,19 +216,7 @@ export async function synthesizeSpeechCascade(
     };
   }
 
-  // 1. Try Gemini 3.8 TTS (unless in 429 cooldown)
-  const gem = await synthesizeWithGemini(cleanText, language);
-  if (gem.entry) {
-    setCachedTts(cacheKey, gem.entry);
-    return {
-      audioBase64: gem.entry.audioBase64,
-      mimeType: gem.entry.mimeType,
-      provider: gem.entry.provider,
-      tts_status: "ok",
-    };
-  }
-
-  // 2. Immediate automatic failover to Edge Neural TTS
+  // 1. Primary: Edge Neural TTS (zero Gemini quota, fast Indian pronunciation)
   const edge = await synthesizeWithEdgeNeural(cleanText, language);
   if (edge) {
     setCachedTts(cacheKey, edge);
@@ -381,6 +232,6 @@ export async function synthesizeSpeechCascade(
     audioBase64: null,
     mimeType: null,
     provider: null,
-    tts_status: gem.rateLimited ? "rate_limited" : "failed",
+    tts_status: "failed",
   };
 }

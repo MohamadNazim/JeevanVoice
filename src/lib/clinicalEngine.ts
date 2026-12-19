@@ -8,6 +8,31 @@ import {
   TurnIntent,
 } from "@/types/incident";
 
+const MODEL_COOLDOWN_MS = 60_000;
+const modelCooldownUntil = new Map<string, number>();
+
+const WORD_NUMBERS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5,
+  six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  "ஒரு": 1, "இரண்டு": 2, "மூன்று": 3, "நான்கு": 4, "ஐந்து": 5, "பத்து": 10,
+  "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "दस": 10,
+};
+
+function extractVictimCountMultilingual(text: string): number {
+  const lower = text.toLowerCase();
+  const digitMatch = lower.match(
+    /\b(\d{1,2})\s*(?:people|persons|victims|injured|hurt|passengers|பேர்|பயணிகள்|लोग|घायल|यात्री)?/
+  );
+  if (digitMatch) {
+    const n = parseInt(digitMatch[1], 10);
+    if (n >= 1 && n <= 30) return n;
+  }
+  for (const [word, val] of Object.entries(WORD_NUMBERS)) {
+    if (lower.includes(word)) return val;
+  }
+  return 1;
+}
+
 const LANGUAGE_RULES: Record<LanguageCode, string> = {
   ta: "warm, natural everyday spoken colloquial Tamil in pure Tamil Unicode script ONLY (no formal literary Tamil, no Tanglish, no English labels or stage directions)",
   en: "calm, warm, direct Indian English (no labels or stage directions)",
@@ -259,15 +284,38 @@ function buildFallbackOutput(params: {
     : "NEW_PRIMARY_INCIDENT";
 
   const flags = defaultFlags();
-  flags.unconscious = /unconscious|fainted|not waking/.test(lower);
-  flags.head_injury = /head|ear|skull|brain/.test(lower);
-  const isMinor = /minor|small scrape|superficial/.test(lower) && !/heavy|spurting|severe/.test(lower);
-  flags.severe_bleeding = !isMinor && /bleed|blood|hemorrhage|polytrauma|crush/.test(lower);
-  flags.breathing_issue = /breath|choking|not breathing/.test(lower);
-  flags.spine_risk = /spine|neck|back/.test(lower);
-  flags.chest_trauma = /chest/.test(lower);
-  flags.burns = /burn|fire|electrocut/.test(lower);
-  flags.helmet_present = /helmet|bike|motorcycle|two.?wheeler/.test(lower);
+  flags.unconscious = /unconscious|fainted|not waking|மயக்கம்|மயக்க|சுயநினைவு|बेहोश/.test(lower);
+  flags.head_injury = /head|ear|skull|brain|தலை|तले|सिर/.test(lower);
+  const isMinor =
+    /minor|small scrape|superficial|சிறிய/.test(lower) &&
+    !/heavy|spurting|severe|அதிக|ज्यादा|गंभीर/.test(lower);
+  flags.severe_bleeding =
+    !isMinor &&
+    /bleed|blood|hemorrhage|polytrauma|crush|ரத்தம்|இரத்தம்|खून|रक्त/.test(lower);
+  flags.breathing_issue =
+    /breath|choking|not breathing|மூச்சு|திணறல்|सांस/.test(lower);
+  flags.spine_risk = /spine|neck|back|கழுத்து|முதுகு|गर्दन|रीढ़/.test(lower);
+  flags.chest_trauma = /chest|நெஞ்சு|மார்பு|सीने|छाती/.test(lower);
+  flags.burns = /burn|fire|electrocut|தீக்காயம்|जल|आग/.test(lower);
+  flags.helmet_present = /helmet|bike|motorcycle|two.?wheeler|பைக்|ஹெல்மெட்|बाइक|हेलमेट/.test(lower);
+  flags.pediatric = /child|infant|baby|kid|குழந்தை|बच्च/.test(lower);
+
+  const hasFracture = /fracture|broken|bone|எலும்பு|முறிவு|हड्डी|टूट/.test(lower);
+  const hasTrapped = /trapped|stuck|சிக்கி|फंस/.test(lower);
+
+  const detectedInjuries: string[] = [];
+  if (flags.head_injury) detectedInjuries.push("Head Injury");
+  if (flags.severe_bleeding) detectedInjuries.push("Severe Bleeding");
+  if (flags.unconscious) detectedInjuries.push("Unconscious");
+  if (flags.breathing_issue) detectedInjuries.push("Breathing Difficulty");
+  if (flags.spine_risk) detectedInjuries.push("Spine Risk");
+  if (flags.chest_trauma) detectedInjuries.push("Chest Trauma");
+  if (flags.burns) detectedInjuries.push("Burns");
+  if (hasFracture) detectedInjuries.push("Fracture");
+  if (hasTrapped) detectedInjuries.push("Trapped Victim");
+  if (detectedInjuries.length === 0) {
+    detectedInjuries.push(isMinor ? "Minor Cut" : "Trauma");
+  }
 
   const hasRed =
     flags.unconscious ||
@@ -276,7 +324,14 @@ function buildFallbackOutput(params: {
     flags.breathing_issue ||
     flags.spine_risk ||
     flags.chest_trauma ||
-    flags.burns;
+    flags.burns ||
+    hasTrapped;
+
+  const severity = isMinor && !hasRed
+    ? "GREEN"
+    : hasRed
+    ? "RED"
+    : params.activeIncident?.severity ?? "AMBER";
 
   const replies: Record<LanguageCode, string> = {
     ta: "பதட்டப்படாதீங்க, 108 உதவி வந்து கொண்டிருக்கிறது. காயத்தில் சுத்தமான துணியால் மெதுவாக அழுத்தம் கொடுங்கள்.",
@@ -305,27 +360,33 @@ function buildFallbackOutput(params: {
     ],
   };
 
-  const numMatch = lower.match(/\b(\d{1,2})\s*(people|persons|victims|injured|hurt|passengers|பேர்|लोग|घायल)/);
-  const parsedVictims = numMatch ? Math.max(1, Math.min(30, parseInt(numMatch[1], 10))) : 1;
+  const fallbackCautions: Record<LanguageCode, string[]> = {
+    ta: ["மயக்கத்தில் உள்ளவருக்கு தண்ணீர் அல்லது உணவு கொடுக்காதீர்கள்.", "கழுத்து அல்லது முதுகை அசைக்காதீர்கள்."],
+    hi: ["बेहोश व्यक्ति को पानी या कुछ खाने को न दें।", "सिर या गर्दन को अचानक न हिलाएं।"],
+    en: ["Do not give water or food to an injured person.", "Do not move their head or neck unnecessarily."],
+  };
+
+  const parsedVictims = extractVictimCountMultilingual(params.transcript);
 
   return {
     turn_intent,
     needs_clarification: false,
     should_dispatch: true,
-    severity: hasRed ? "RED" : params.activeIncident?.severity ?? "AMBER",
+    severity,
     victim_count: params.activeIncident?.victim_count ?? parsedVictims,
     critical_victim_count: hasRed ? parsedVictims : 0,
     accident_signature:
-      params.activeIncident?.accident_signature ?? "unspecified_trauma",
-    injuries: params.activeIncident?.injuries ?? (hasRed ? ["Severe Trauma"] : ["Trauma"]),
+      params.activeIncident?.accident_signature ?? "road_trauma",
+    injuries: params.activeIncident?.injuries ?? detectedInjuries,
     clinical_flags: flags,
     mentioned_location: null,
-    cautions: [],
-    first_aid_steps: [],
+    cautions: fallbackCautions[params.language],
+    first_aid_steps: fallbackSteps[params.language].slice(0, 2),
     guidance_steps: fallbackSteps[params.language],
     next_checkin_prompt: getLocalizedCheckinPrompt(params.language),
     new_advice_keys: [],
     spoken_response: replies[params.language],
+    triage_source: "deterministic_fallback",
   };
 }
 
@@ -376,43 +437,21 @@ export async function runClinicalEngine(params: {
 
   const gatheringTurns = params.gatheringTurns ?? 0;
 
-  const prompt = `You are JeevanVoice, a calm, clinically precise 108 emergency medical triage assistant in Tamil Nadu, India.
+  const prompt = `JeevanVoice 108 TN emergency triage.
+STAGE=${params.callStage ?? (params.activeIncident ? "DISPATCHED_COACHING" : "GATHERING_DETAILS")} GATHER_TURNS=${gatheringTurns}
+FACTS=${currentFacts}
+HISTORY=${recentTurnsText}
+CALLER="${params.transcript}"
+LANG=${LANGUAGE_RULES[params.language]}
 
-CALL_STAGE: ${params.callStage ?? (params.activeIncident ? "DISPATCHED_COACHING" : "GATHERING_DETAILS")}
-GATHERING_TURNS_SO_FAR: ${gatheringTurns}
-
-CURRENT_INCIDENT_FACTS:
-${currentFacts}
-
-CONVERSATION_HISTORY:
-${recentTurnsText}
-
-CALLER_MESSAGE:
-"${params.transcript}"
-
-OUTPUT_LANGUAGE: ${LANGUAGE_RULES[params.language]}
-
-STRICT CLINICAL & CONVERSATIONAL RULES:
-1. GREETING / NON-EMERGENCY GUARD: If CALLER_MESSAGE is only a greeting, gibberish, or a non-emergency/prank (e.g., "hello", "hi", "order me a pizza") with NO emergency described and CURRENT_INCIDENT_FACTS is NONE, set turn_intent="GREETING_OR_UNCLEAR", needs_clarification=false, should_dispatch=false, severity="NONE", victim_count=0, injuries=[], cautions=[], first_aid_steps=[], guidance_steps=[], new_advice_keys=[], and clarify warmly in 1 sentence that this is the 108 emergency line and ask if anyone needs medical help.
-2. SMART EVIDENCE GATHERING (ONLY WHEN CURRENT_INCIDENT_FACTS IS NONE):
-   - DISPATCH IMMEDIATELY (needs_clarification=false, should_dispatch=true) if:
-     a) The caller reports ANY clear injury or critical flag (unconscious, not breathing, severe bleeding, head injury, chest pain, burns, fracture, trapped, multiple victims), OR
-     b) Both incident type AND victim/injury details are clear, OR
-     c) GATHERING_TURNS_SO_FAR >= 1 (NEVER delay Golden Hour dispatch beyond 1 quick clarifying question!).
-   - ASK 1 CRISP CLARIFYING QUESTION (needs_clarification=true, should_dispatch=false, turn_intent="NEW_PRIMARY_INCIDENT") ONLY when GATHERING_TURNS_SO_FAR == 0 AND the message is genuinely vague (e.g., "there was an accident here", "help please crash on road" with zero injury/victim details):
-     Reassure them warmly that their GPS location is locked and ask ONE short, focused question in ${LANGUAGE_RULES[params.language]}: how many people are hurt, and is anyone unconscious or bleeding heavily?
-3. MULTI-INCIDENT DETECTION: If CURRENT_INCIDENT_FACTS exists AND the caller explicitly reports a SEPARATE, DISTINCT second accident or asks for a second ambulance for another crash, set turn_intent="NEW_DISTINCT_INCIDENT", needs_clarification=false, should_dispatch=true, and extract mentioned_location if given.
-4. ANSWER EXACT QUESTION FIRST: If the caller asks a specific first-aid question (e.g., "Should I remove his helmet?", "Can I give water?"), sentence 1 of spoken_response MUST directly answer that exact question calmly (never diagnose or prescribe medication).
-5. ZERO REPETITION & STRICT LANGUAGE LOCK:
-   - ALL text fields (spoken_response, guidance_steps, cautions, first_aid_steps, next_checkin_prompt) MUST be in ${LANGUAGE_RULES[params.language]}.
-   - Extract accurate victim_count (integer >= 1; e.g., "10 people injured" -> 10) and critical_victim_count (how many are unconscious, severely bleeding, head-injured, or trapped). If mixed injuries without all-critical detail (e.g., "10 people injured with bleeding and fractures"), set critical_victim_count to roughly half (e.g., 5) or 0 if moderate.
-   - Mention helmet removal ONLY if helmet_present=true OR caller explicitly mentions a bike/two-wheeler/helmet.
-   - Mention water/fluids ONLY if unconscious=true, head_injury=true, severe_bleeding=true, or caller explicitly asks about giving water/food.
-   - MINOR INJURY RULE: Isolated minor cuts/scrapes on a conscious, alert, breathing victim (e.g., "minor wrist cut", "small scrape") MUST set severe_bleeding=false and severity="GREEN" (or "AMBER" for moderate fracture) so it routes to BLS — NEVER RED/ALS unless bleeding is explicitly heavy/spurting or paired with red flags.
-6. PROACTIVE CALM FIRST-AID GUIDANCE (WHEN should_dispatch=true OR active incident exists):
-   - spoken_response MUST be 2-3 calm, reassuring sentences in ${LANGUAGE_RULES[params.language]} confirming help/status AND delivering the #1 most urgent safe action, ending with a gentle conversational prompt (e.g., say "okay" when ready for the next step, or tell me if anything changes).
-   - guidance_steps MUST contain 4 progressive, calm, supportive safety/first-aid steps (1-2 short sentences each, in ${LANGUAGE_RULES[params.language]}) tailored to clinical_flags.
-   - next_checkin_prompt MUST be a warm 1-sentence check-in question in ${LANGUAGE_RULES[params.language]} asking if the patient is still breathing steadily or if they need any other instruction.`;
+RULES:
+1. GREETING/PRANK (FACTS=NONE, no emergency): turn_intent="GREETING_OR_UNCLEAR", needs_clarification=false, should_dispatch=false, severity="NONE", victim_count=0, injuries=[], cautions=[], first_aid_steps=[], guidance_steps=[], new_advice_keys=[], 1-sentence clarification.
+2. VAGUE TURN 1 (FACTS=NONE, GATHER_TURNS=0, no injury/victim details): needs_clarification=true, should_dispatch=false, turn_intent="NEW_PRIMARY_INCIDENT", confirm GPS locked & ask victim count + unconscious/bleeding.
+3. DISPATCH IMMEDIATELY (needs_clarification=false, should_dispatch=true) if ANY injury/red flag OR victim details OR GATHER_TURNS>=1. Extract accurate victim_count and critical_victim_count.
+4. DISTINCT 2ND CRASH (FACTS exists + separate crash): turn_intent="NEW_DISTINCT_INCIDENT", should_dispatch=true, extract mentioned_location.
+5. ANSWER QUESTION FIRST: If caller asks a first-aid question, answer directly in sentence 1 (non-diagnostic). Minor cut/scrape on alert victim => severe_bleeding=false, severity="GREEN".
+6. STRICT LANG & NO REPEAT: All text in ${LANGUAGE_RULES[params.language]}. Skip advice in already_advised. Helmet only if bike/helmet; water only if unconscious/head/bleed/asked.
+7. OUTPUT: spoken_response = 2 calm sentences + prompt to say "okay" when ready; guidance_steps = 4 short calm safety/first-aid steps; next_checkin_prompt = 1 warm check-in question.`;
 
   const attempts = [
     {
@@ -420,22 +459,44 @@ STRICT CLINICAL & CONVERSATIONAL RULES:
       config: {
         responseMimeType: "application/json",
         responseSchema: CLINICAL_SCHEMA,
-        maxOutputTokens: 1500,
+        maxOutputTokens: 1200,
         thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       },
     },
     {
-      model: "gemini-2.5-flash",
+      model: "gemini-3.1-flash-lite",
       config: {
         responseMimeType: "application/json",
         responseSchema: CLINICAL_SCHEMA,
-        maxOutputTokens: 1500,
+        maxOutputTokens: 1200,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+      },
+    },
+    {
+      model: "gemini-3.8-flash",
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: CLINICAL_SCHEMA,
+        maxOutputTokens: 1200,
+      },
+    },
+    {
+      model: "gemini-2.5-flash-lite",
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: CLINICAL_SCHEMA,
+        maxOutputTokens: 1200,
         thinkingConfig: { thinkingBudget: 0 },
       },
     },
   ];
 
+  const now = Date.now();
   for (const attempt of attempts) {
+    const cooldown = modelCooldownUntil.get(attempt.model) ?? 0;
+    if (now < cooldown) {
+      continue;
+    }
     try {
       const res = await ai.models.generateContent({
         model: attempt.model,
@@ -494,9 +555,14 @@ STRICT CLINICAL & CONVERSATIONAL RULES:
           ? parsed.new_advice_keys
           : [],
         spoken_response: parsed.spoken_response.trim(),
+        triage_source: "gemini",
       };
     } catch (err) {
-      console.warn(`[ClinicalEngine] ${attempt.model} failed:`, err);
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/429|RESOURCE_EXHAUSTED|503|UNAVAILABLE/i.test(msg)) {
+        modelCooldownUntil.set(attempt.model, Date.now() + MODEL_COOLDOWN_MS);
+      }
+      console.warn(`[ClinicalEngine] ${attempt.model} failed:`, msg.slice(0, 180));
     }
   }
 

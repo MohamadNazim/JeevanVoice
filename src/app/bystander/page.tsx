@@ -840,8 +840,6 @@ export default function BystanderPage() {
 
       if (!audioBase64) {
         if (
-          lang === "en" &&
-          ttsStatus !== "rate_limited" &&
           typeof window !== "undefined" &&
           "speechSynthesis" in window &&
           callActiveRef.current
@@ -856,8 +854,7 @@ export default function BystanderPage() {
           return;
         }
 
-        setTtsNotice("Voice quota busy — displaying reply");
-        setTimeout(resumeWithEchoGuard, 1500);
+        setTimeout(resumeWithEchoGuard, 1200);
         return;
       }
 

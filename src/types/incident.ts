@@ -170,6 +170,7 @@ export interface ClinicalEngineOutput {
   next_checkin_prompt?: string;
   new_advice_keys: string[];
   spoken_response: string;
+  triage_source?: "gemini" | "deterministic_fallback";
 }
 
 export interface WitnessReport {

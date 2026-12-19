@@ -226,6 +226,7 @@ export async function POST(req: NextRequest) {
         tts_provider: tts.provider,
         ttsOk: modality === "voice" ? Boolean(tts.audioBase64) : true,
         tts_status: tts.tts_status,
+        triage_source: "deterministic_fallback",
         latency_ms: Date.now() - startedAt,
       });
     }
@@ -270,6 +271,7 @@ export async function POST(req: NextRequest) {
         tts_provider: tts.provider,
         ttsOk: modality === "voice" ? Boolean(tts.audioBase64) : true,
         tts_status: tts.tts_status,
+        triage_source: clinical.triage_source ?? "gemini",
         latency_ms: Date.now() - startedAt,
       });
     }
@@ -309,6 +311,7 @@ export async function POST(req: NextRequest) {
         tts_provider: tts.provider,
         ttsOk: modality === "voice" ? Boolean(tts.audioBase64) : true,
         tts_status: tts.tts_status,
+        triage_source: clinical.triage_source ?? "gemini",
         latency_ms: Date.now() - startedAt,
       });
     }
@@ -409,6 +412,7 @@ export async function POST(req: NextRequest) {
         tts_provider: tts.provider,
         ttsOk: modality === "voice" ? Boolean(tts.audioBase64) : true,
         tts_status: tts.tts_status,
+        triage_source: clinical.triage_source ?? "gemini",
         latency_ms: Date.now() - startedAt,
       });
     }
@@ -616,6 +620,7 @@ export async function POST(req: NextRequest) {
         tts_provider: tts.provider,
         ttsOk: modality === "voice" ? Boolean(tts.audioBase64) : true,
         tts_status: tts.tts_status,
+        triage_source: clinical.triage_source ?? "gemini",
         latency_ms: Date.now() - startedAt,
       });
     }
@@ -662,6 +667,7 @@ export async function POST(req: NextRequest) {
       tts_provider: tts.provider,
       ttsOk: modality === "voice" ? Boolean(tts.audioBase64) : true,
       tts_status: tts.tts_status,
+      triage_source: clinical.triage_source ?? "gemini",
       latency_ms: Date.now() - startedAt,
     });
   } catch (err) {
