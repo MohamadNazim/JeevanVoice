@@ -62,6 +62,7 @@ const CLINICAL_SCHEMA = {
     mentioned_location: { type: Type.STRING, nullable: true },
     cautions: { type: Type.ARRAY, items: { type: Type.STRING } },
     first_aid_steps: { type: Type.ARRAY, items: { type: Type.STRING } },
+    guidance_steps: { type: Type.ARRAY, items: { type: Type.STRING } },
     new_advice_keys: { type: Type.ARRAY, items: { type: Type.STRING } },
     spoken_response: { type: Type.STRING },
   },
@@ -75,6 +76,7 @@ const CLINICAL_SCHEMA = {
     "mentioned_location",
     "cautions",
     "first_aid_steps",
+    "guidance_steps",
     "new_advice_keys",
     "spoken_response",
   ],
@@ -130,6 +132,7 @@ function buildFallbackOutput(params: {
       mentioned_location: null,
       cautions: [],
       first_aid_steps: [],
+      guidance_steps: [],
       new_advice_keys: [],
       spoken_response: greetings[params.language],
     };
@@ -169,9 +172,30 @@ function buildFallbackOutput(params: {
     flags.burns;
 
   const replies: Record<LanguageCode, string> = {
-    ta: "பதட்டப்படாதீங்க, 108 உதவி இணைக்கப்படுகிறது. காயத்தில் சுத்தமான துணியால் மெதுவாக அழுத்துங்கள்.",
-    hi: "घबराइए मत, 108 सहायता जुड़ रही है। साफ कपड़े से चोट पर हल्का दबाव बनाए रखें।",
-    en: "Stay calm, 108 triage is active. Keep gentle pressure on any bleeding with a clean cloth.",
+    ta: "பதட்டப்படாதீங்க, 108 உதவி வந்து கொண்டிருக்கிறது. காயத்தில் சுத்தமான துணியால் மெதுவாக அழுத்தம் கொடுங்கள்.",
+    hi: "घबराइए मत, 108 एम्बुलेंस रास्ते में है। साफ कपड़े से चोट पर हल्का दबाव बनाए रखें।",
+    en: "Take a steady breath, you're doing the right thing. 108 help is on the way — apply firm, gentle pressure on any bleeding with a clean cloth.",
+  };
+
+  const fallbackSteps: Record<LanguageCode, string[]> = {
+    ta: [
+      "அடிபட்டவரின் தலை மற்றும் கழுத்தை அசைக்காமல் நிலையாக வைத்திருங்கள்.",
+      "சுத்தமான துணியால் ரத்தம் வரும் இடத்தில் மெதுவாக அழுத்திப் பிடியுங்கள்.",
+      "மூச்சு சீராக இருக்கிறதா என்று கவனியுங்கள், தண்ணீர் கொடுக்காதீர்கள்.",
+      "போக்குவரத்தில் இருந்து பாதுகாப்பான தூரத்தில் நின்று 108 வரும் வரை இணைப்பில் இருங்கள்.",
+    ],
+    hi: [
+      "घायल व्यक्ति के सिर और गर्दन को बिल्कुल न हिलाएं और उन्हें शांत रखें।",
+      "साफ कपड़े से घाव पर लगातार हल्का दबाव बनाए रखें, कपड़ा हटाएं नहीं।",
+      "सांस की जांच करें, तंग कपड़े ढीले करें और पानी या कुछ खाने को न दें।",
+      "तेज ट्रैफिक से दूर सुरक्षित रहें और 108 पहुंचने तक लाइन पर बने रहें।",
+    ],
+    en: [
+      "Keep the injured person completely still and do not move their head or neck.",
+      "Apply firm, steady pressure on any bleeding with a clean cloth without lifting it.",
+      "Check that their chest is rising steadily, loosen tight clothing, and do not give water.",
+      "Keep everyone clear of moving traffic and stay on the line until 108 arrives.",
+    ],
   };
 
   return {
@@ -185,6 +209,7 @@ function buildFallbackOutput(params: {
     mentioned_location: null,
     cautions: [],
     first_aid_steps: [],
+    guidance_steps: fallbackSteps[params.language],
     new_advice_keys: [],
     spoken_response: replies[params.language],
   };
@@ -246,7 +271,15 @@ STRICT CLINICAL & STATE-DELTA RULES:
    - Mention helmet removal ONLY if helmet_present=true OR caller explicitly mentions a bike/two-wheeler/helmet.
    - Mention water/fluids ONLY if unconscious=true, head_injury=true, severe_bleeding=true, or caller explicitly asks about giving water/juice/food.
    - MINOR INJURY RULE: Isolated minor cuts or scrapes on a conscious, alert, breathing victim (e.g., "minor wrist cut", "small scrape") MUST set severe_bleeding=false and severity="GREEN" (or "AMBER" for moderate fracture) so it routes to BLS — NEVER set RED or severe_bleeding=true unless bleeding is explicitly heavy/spurting or paired with red flags.
-6. CONCISE SPOKEN RESPONSE: spoken_response MUST be 1-2 calm, empathetic sentences (max 24 words), pure ${LANGUAGE_RULES[params.language]}.`;
+6. PROACTIVE CALM FIRST-AID GUIDANCE:
+   - spoken_response MUST be a calm, warm, reassuring 2-3 concise sentences in ${LANGUAGE_RULES[params.language]} that confirms help/status AND immediately delivers the #1 most urgent safe action based on what the witness described. Never leave the caller with only "Ambulance dispatched."
+   - guidance_steps MUST contain 3 to 4 progressive, calm, supportive safety/first-aid steps (1-2 short sentences each, in ${LANGUAGE_RULES[params.language]}) tailored to clinical_flags:
+     * head_injury / spine_risk: Keep the person completely still, do NOT move their head or neck or pull off a tight helmet unless they cannot breathe, speak softly to keep them calm.
+     * severe_bleeding: Apply firm, steady pressure on the wound using a clean cloth; if soaked, add another cloth on top without lifting the first.
+     * unconscious / breathing_issue: Check if the chest is rising steadily, loosen tight collar or clothing, keep the airway clear; do not give water or food.
+     * General crash safety: Keep yourself and others clear of moving traffic, turn on vehicle hazard lights or place a visible marker, stay on the line until 108 arrives.
+   - Non-diagnostic basic first-aid & scene safety only — never diagnose or prescribe medication.
+   - If the caller reports a new symptom or change (e.g., "he stopped breathing", "bleeding got worse"), immediately replace guidance_steps with adapted instructions for the new situation.`;
 
   const attempts = [
     {
@@ -305,6 +338,10 @@ STRICT CLINICAL & STATE-DELTA RULES:
         first_aid_steps: Array.isArray(parsed.first_aid_steps)
           ? parsed.first_aid_steps
           : [],
+        guidance_steps:
+          Array.isArray(parsed.guidance_steps) && parsed.guidance_steps.length > 0
+            ? parsed.guidance_steps
+            : buildFallbackOutput(params).guidance_steps,
         new_advice_keys: Array.isArray(parsed.new_advice_keys)
           ? parsed.new_advice_keys
           : [],

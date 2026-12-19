@@ -21,6 +21,7 @@ export interface DeduplicationOutcome {
   escalated: boolean;
   incident?: Incident;
   spoken_response?: string;
+  guidance_steps?: string[];
 }
 
 function severityRank(s: Severity): number {
@@ -310,5 +311,9 @@ export async function checkCrossCallerDeduplication(params: {
       escalated: needsEscalation,
       incident: finalIncident,
     }),
+    guidance_steps:
+      params.clinical.guidance_steps.length > 0
+        ? params.clinical.guidance_steps
+        : finalIncident.guidance_steps ?? [],
   };
 }

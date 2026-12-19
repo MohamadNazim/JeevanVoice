@@ -150,6 +150,7 @@ export interface ClinicalEngineOutput {
   mentioned_location: string | null;
   cautions: string[];
   first_aid_steps: string[];
+  guidance_steps: string[];
   new_advice_keys: string[];
   spoken_response: string;
 }
@@ -192,6 +193,7 @@ export interface Incident {
   required_capabilities?: CapabilityTag[];
   cautions: string[];
   first_aid_steps: string[];
+  guidance_steps?: string[];
   already_advised?: string[];
   spoken_response: string;
   nearest_hospital: string | null;

@@ -41,6 +41,7 @@ interface VoiceTurnApiResponse {
   escalated?: boolean;
   spoken_response?: string;
   reply?: string;
+  guidance_steps?: string[];
   audioBase64?: string | null;
   audioMimeType?: string | null;
   tts_provider?: string | null;
@@ -69,6 +70,7 @@ interface SpeechRecognitionLike {
   stop: () => void;
   abort: () => void;
   onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onspeechstart?: (() => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
 }
@@ -152,6 +154,8 @@ export default function BystanderPage() {
   const [recentTurns, setRecentTurns] = useState<
     { role: "caller" | "assistant"; text: string }[]
   >([]);
+  const [activeGuidanceSteps, setActiveGuidanceSteps] = useState<string[]>([]);
+  const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
 
   // Adjust Pin Modal state
   const [pinModalOpen, setPinModalOpen] = useState(false);
@@ -172,17 +176,30 @@ export default function BystanderPage() {
   const [smsOpen, setSmsOpen] = useState(false);
   const [copiedSms, setCopiedSms] = useState(false);
 
-  // Refs for unbroken state machine
+  // Refs for unbroken state machine, barge-in, and auto-paced coaching
   const callActiveRef = useRef(false);
+  const callStateRef = useRef<CallState>(callState);
   const languageRef = useRef<LanguageCode>(language);
   const callerSessionIdRef = useRef(callerSessionId);
   const activeIncidentIdRef = useRef<string | null>(activeIncidentId);
   const recentTurnsRef = useRef(recentTurns);
+  const guidanceStepsRef = useRef<string[]>([]);
+  const stepIndexRef = useRef<number>(0);
+  const coachingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const micAudioCtxRef = useRef<AudioContext | null>(null);
+  const micMonitorRafRef = useRef<number | null>(null);
+  const speechAboveSinceRef = useRef<number | null>(null);
   const syncChannelRef = useRef<BroadcastChannel | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
   const startListeningRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    callStateRef.current = callState;
+  }, [callState]);
 
   useEffect(() => {
     languageRef.current = language;
@@ -354,9 +371,14 @@ export default function BystanderPage() {
     return () => clearInterval(timer);
   }, [activeIncident?.id, activeIncident?.status, upsertSessionIncident]);
 
-  const stopAudioOnly = useCallback(() => {
+  const stopAllAiSpeech = useCallback(() => {
     if (audioRef.current) {
       audioRef.current.pause();
+      try {
+        audioRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
       audioRef.current = null;
     }
     if (audioUrlRef.current) {
@@ -365,6 +387,30 @@ export default function BystanderPage() {
     }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
+    }
+    if (coachingTimerRef.current) {
+      clearTimeout(coachingTimerRef.current);
+      coachingTimerRef.current = null;
+    }
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
+    }
+  }, []);
+
+  const stopMicEnergyMonitor = useCallback(() => {
+    if (micMonitorRafRef.current !== null) {
+      cancelAnimationFrame(micMonitorRafRef.current);
+      micMonitorRafRef.current = null;
+    }
+    speechAboveSinceRef.current = null;
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+    }
+    if (micAudioCtxRef.current) {
+      micAudioCtxRef.current.close().catch(() => {});
+      micAudioCtxRef.current = null;
     }
   }, []);
 
@@ -377,8 +423,9 @@ export default function BystanderPage() {
       }
       recognitionRef.current = null;
     }
-    stopAudioOnly();
-  }, [stopAudioOnly]);
+    stopAllAiSpeech();
+    stopMicEnergyMonitor();
+  }, [stopAllAiSpeech, stopMicEnergyMonitor]);
 
   const endCall = useCallback(() => {
     callActiveRef.current = false;
@@ -387,6 +434,76 @@ export default function BystanderPage() {
     setStatusLine("");
     setTtsNotice(null);
   }, [stopAllAudioAndMic]);
+
+  const startMicEnergyMonitor = useCallback(async () => {
+    if (
+      typeof window === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      micStreamRef.current
+    ) {
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      if (!callActiveRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      micStreamRef.current = stream;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      micAudioCtxRef.current = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+
+      const data = new Uint8Array(analyser.fftSize);
+
+      const checkEnergy = () => {
+        if (!callActiveRef.current) return;
+        if (callStateRef.current === "SPEAKING") {
+          analyser.getByteTimeDomainData(data);
+          let sumSq = 0;
+          for (let i = 0; i < data.length; i++) {
+            const norm = (data[i] - 128) / 128;
+            sumSq += norm * norm;
+          }
+          const rms = Math.sqrt(sumSq / data.length);
+          if (rms > 0.045) {
+            const now = performance.now();
+            if (speechAboveSinceRef.current === null) {
+              speechAboveSinceRef.current = now;
+            } else if (now - speechAboveSinceRef.current >= 220) {
+              // Sustained human speech detected -> instant barge-in
+              speechAboveSinceRef.current = null;
+              stopAllAiSpeech();
+              startListeningRef.current();
+              return;
+            }
+          } else {
+            speechAboveSinceRef.current = null;
+          }
+        } else {
+          speechAboveSinceRef.current = null;
+        }
+        micMonitorRafRef.current = requestAnimationFrame(checkEnergy);
+      };
+      micMonitorRafRef.current = requestAnimationFrame(checkEnergy);
+    } catch {
+      // Ignore if mic stream unavailable (e.g. headless test)
+    }
+  }, [stopAllAiSpeech]);
 
   useEffect(() => {
     if (modality === "text" && callActiveRef.current) {
@@ -428,6 +545,97 @@ export default function BystanderPage() {
     }
   }, []);
 
+  const scheduleNextCoachingStep = useCallback(
+    (
+      speakFn: (
+        text: string,
+        lang: LanguageCode,
+        audioBase64?: string | null,
+        audioMimeType?: string | null,
+        ttsStatus?: TtsStatus
+      ) => Promise<void>
+    ) => {
+      if (coachingTimerRef.current) {
+        clearTimeout(coachingTimerRef.current);
+        coachingTimerRef.current = null;
+      }
+      if (!callActiveRef.current) return;
+
+      const steps = guidanceStepsRef.current;
+      const idx = stepIndexRef.current;
+      if (steps.length === 0 || idx >= steps.length) {
+        const doneNote: Record<LanguageCode, string> = {
+          ta: "கேட்டுக்கொண்டிருக்கிறேன் — ஏதேனும் மாற்றம் இருந்தால் உடனே சொல்லுங்கள்.",
+          hi: "मैं सुन रही हूँ — अगर कोई बदलाव हो तो तुरंत बताएं।",
+          en: "Listening — tell me anytime if anything changes.",
+        };
+        setStatusLine(doneNote[languageRef.current]);
+        return;
+      }
+
+      const delayMs = idx === 0 ? 6000 : 9000;
+      coachingTimerRef.current = setTimeout(async () => {
+        if (!callActiveRef.current || callStateRef.current !== "LISTENING") {
+          return;
+        }
+        const nextText = guidanceStepsRef.current[idx];
+        if (!nextText) return;
+
+        // Abort idle recognition cleanly before speaking next coaching step
+        if (recognitionRef.current) {
+          try {
+            recognitionRef.current.abort();
+          } catch {
+            // ignore
+          }
+          recognitionRef.current = null;
+        }
+
+        stepIndexRef.current = idx + 1;
+        setCurrentStepIndex(idx + 1);
+
+        const controller = new AbortController();
+        ttsAbortRef.current = controller;
+
+        try {
+          const res = await fetch("/api/tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              text: nextText,
+              language: languageRef.current,
+            }),
+          });
+          if (!callActiveRef.current) return;
+          if (res.ok) {
+            const mime = res.headers.get("content-type") || "audio/mpeg";
+            const buf = await res.arrayBuffer();
+            const bytes = new Uint8Array(buf);
+            let binary = "";
+            for (let i = 0; i < bytes.length; i++) {
+              binary += String.fromCharCode(bytes[i]);
+            }
+            const b64 = btoa(binary);
+            await speakFn(nextText, languageRef.current, b64, mime, "ok");
+            return;
+          }
+        } catch {
+          // aborted or failed
+        } finally {
+          if (ttsAbortRef.current === controller) {
+            ttsAbortRef.current = null;
+          }
+        }
+
+        if (callActiveRef.current) {
+          await speakFn(nextText, languageRef.current);
+        }
+      }, delayMs);
+    },
+    []
+  );
+
   const speakResponse = useCallback(
     async (
       text: string,
@@ -437,15 +645,20 @@ export default function BystanderPage() {
       ttsStatus?: TtsStatus
     ) => {
       if (!callActiveRef.current) return;
+      if (coachingTimerRef.current) {
+        clearTimeout(coachingTimerRef.current);
+        coachingTimerRef.current = null;
+      }
       setCallState("SPEAKING");
       setStatusLine(text);
       setTtsNotice(null);
 
-      // 300ms echo-guard delay before reopening microphone
+      // 300ms echo-guard delay before reopening microphone + scheduling next calm coaching step
       const resumeWithEchoGuard = () => {
         setTimeout(() => {
           if (callActiveRef.current) {
             startListeningRef.current();
+            scheduleNextCoachingStep(speakResponse);
           } else {
             setCallState("IDLE");
           }
@@ -512,6 +725,7 @@ export default function BystanderPage() {
     async (transcript: string) => {
       if (!callActiveRef.current) return;
       const activeLang = languageRef.current;
+      stopAllAiSpeech();
       playAckTone();
       setCallState("THINKING");
       setStatusLine(UI_COPY[activeLang].thinkingStatus);
@@ -567,6 +781,13 @@ export default function BystanderPage() {
           }
         }
 
+        if (data.guidance_steps && data.guidance_steps.length > 0) {
+          guidanceStepsRef.current = data.guidance_steps;
+          stepIndexRef.current = 0;
+          setActiveGuidanceSteps(data.guidance_steps);
+          setCurrentStepIndex(0);
+        }
+
         await speakResponse(
           replyText,
           activeLang,
@@ -587,6 +808,7 @@ export default function BystanderPage() {
       broadcastSync,
       playAckTone,
       speakResponse,
+      stopAllAiSpeech,
       upsertSessionIncident,
     ]
   );
@@ -619,6 +841,13 @@ export default function BystanderPage() {
 
     let capturedTranscript = "";
     let handledFinal = false;
+
+    recognition.onspeechstart = () => {
+      if (callStateRef.current === "SPEAKING") {
+        stopAllAiSpeech();
+        setCallState("LISTENING");
+      }
+    };
 
     recognition.onresult = (event) => {
       let combined = "";
@@ -681,7 +910,7 @@ export default function BystanderPage() {
     } catch {
       // ignore
     }
-  }, [processVoiceTurn]);
+  }, [processVoiceTurn, stopAllAiSpeech]);
 
   useEffect(() => {
     startListeningRef.current = startListening;
@@ -700,6 +929,10 @@ export default function BystanderPage() {
     setDedupBanner(null);
     setRecentTurns([]);
     setFollowupMessages([]);
+    setActiveGuidanceSteps([]);
+    setCurrentStepIndex(0);
+    guidanceStepsRef.current = [];
+    stepIndexRef.current = 0;
     setStatusLine("");
   }, [endCall]);
 
@@ -718,15 +951,20 @@ export default function BystanderPage() {
       activeIncidentIdRef.current = null;
       setDedupBanner(null);
       setRecentTurns([]);
+      setActiveGuidanceSteps([]);
+      setCurrentStepIndex(0);
+      guidanceStepsRef.current = [];
+      stepIndexRef.current = 0;
     }
     callActiveRef.current = true;
+    startMicEnergyMonitor();
     startListening();
   };
 
   // Instant Barge-In when tapping the orb while SPEAKING (or start when IDLE)
   const handleOrbTap = () => {
     if (callState === "SPEAKING" && callActiveRef.current) {
-      stopAudioOnly();
+      stopAllAiSpeech();
       startListening();
     } else if (callState === "IDLE") {
       handleToggleCall();
@@ -1170,6 +1408,46 @@ export default function BystanderPage() {
             <p className="mt-3 rounded-full border border-severity-amber-border bg-severity-amber-soft px-3.5 py-1 text-xs font-medium text-severity-amber">
               {ttsNotice}
             </p>
+          )}
+
+          {/* Clean Live Guidance Card beneath Voice Orb */}
+          {activeIncident && activeGuidanceSteps.length > 0 && (
+            <div className="mt-5 w-full max-w-sm rounded-2xl border border-border-subtle bg-surface-2/90 p-3.5 text-left backdrop-blur-md">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-info">
+                  Live Guidance
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono-telemetry text-[10px] text-secondary">
+                    Step {Math.min(currentStepIndex + 1, activeGuidanceSteps.length)} of{" "}
+                    {activeGuidanceSteps.length}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {activeGuidanceSteps.map((_, idx) => (
+                      <span
+                        key={idx}
+                        className={`h-1.5 w-1.5 rounded-full transition ${
+                          idx <= currentStepIndex
+                            ? "bg-info"
+                            : "bg-white/20"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <p
+                className={`mt-2 text-xs font-medium text-primary ${
+                  isIndicLang ? "leading-[1.6]" : "leading-relaxed"
+                }`}
+              >
+                {
+                  activeGuidanceSteps[
+                    Math.min(currentStepIndex, activeGuidanceSteps.length - 1)
+                  ]
+                }
+              </p>
+            </div>
           )}
         </main>
       ) : (

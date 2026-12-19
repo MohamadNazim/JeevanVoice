@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useState } from "react";
+import { Columns2 } from "lucide-react";
 import { JeevanVoiceBrand } from "@/components/JeevanVoiceBrand";
 
-type ViewMode = "split" | "bystander" | "dispatch" | "driver";
+type ViewMode = "bystander" | "dispatch" | "driver" | "split";
 
 export default function LiveOverviewPage() {
-  const [viewMode, setViewMode] = useState<ViewMode>("split");
+  const [viewMode, setViewMode] = useState<ViewMode>("bystander");
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-surface-0 text-primary">
@@ -27,7 +28,7 @@ export default function LiveOverviewPage() {
           </span>
 
           <span className="hidden whitespace-nowrap rounded-full border border-info-border bg-info-soft px-3 py-1 text-xs font-semibold text-info xl:inline-block">
-            Cognu Medical AI
+            Cognu™ Medical AI
           </span>
 
           <span className="inline-flex items-center gap-2 rounded-full border border-severity-green-border bg-severity-green-soft px-3 py-1 text-xs font-semibold text-severity-green">
@@ -36,46 +37,65 @@ export default function LiveOverviewPage() {
           </span>
         </div>
 
-        {/* Right-aligned View Switcher */}
-        <nav
-          aria-label="Workspace view switcher"
-          className="inline-flex rounded-full border border-border-subtle bg-surface-2 p-1 text-xs"
-        >
-          {(
-            [
-              { id: "split", label: "Split View" },
-              { id: "bystander", label: "Bystander" },
-              { id: "dispatch", label: "108 Dispatch" },
-              { id: "driver", label: "Driver MDT" },
-            ] as const
-          ).map((tab) => {
-            const active = viewMode === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setViewMode(tab.id)}
-                className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                  active
-                    ? "bg-info-solid text-surface-0 shadow-[0_0_16px_rgba(6,182,212,0.35)]"
-                    : "text-secondary hover:text-primary"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </nav>
+        {/* Right-aligned Chronological View Switcher + Split Demo */}
+        <div className="flex items-center gap-2.5">
+          <nav
+            aria-label="Workspace view switcher"
+            className="inline-flex rounded-full border border-border-subtle bg-surface-2 p-1 text-xs"
+          >
+            {(
+              [
+                { id: "bystander", label: "Bystander" },
+                { id: "dispatch", label: "108 Dispatch" },
+                { id: "driver", label: "Driver MDT" },
+              ] as const
+            ).map((tab) => {
+              const active = viewMode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setViewMode(tab.id)}
+                  className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? "bg-info-solid text-surface-0 shadow-[0_0_16px_rgba(6,182,212,0.35)]"
+                      : "text-secondary hover:text-primary"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Subtle hairline divider + Split Demo pill (desktop >= 1024px only) */}
+          <div className="hidden h-6 w-px bg-border-subtle lg:block" />
+          <button
+            type="button"
+            aria-pressed={viewMode === "split"}
+            onClick={() =>
+              setViewMode((prev) => (prev === "split" ? "bystander" : "split"))
+            }
+            className={`hidden min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition lg:inline-flex ${
+              viewMode === "split"
+                ? "border-info-border bg-info-solid text-surface-0 shadow-[0_0_16px_rgba(6,182,212,0.35)]"
+                : "border-border-subtle bg-surface-2 text-secondary hover:text-primary"
+            }`}
+          >
+            <Columns2 className="h-3.5 w-3.5" />
+            Split Demo
+          </button>
+        </div>
       </header>
 
-      {/* Mission Control Split Viewport */}
+      {/* Mission Control Viewport */}
       <main className="flex flex-1 items-center justify-center gap-4 overflow-hidden bg-surface-0 p-3 xl:p-4">
         {(viewMode === "split" || viewMode === "bystander") && (
           <div
             className={`flex h-full max-h-[840px] shrink-0 flex-col overflow-hidden rounded-[38px] border border-border-strong bg-surface-1 shadow-[0_24px_80px_rgba(0,0,0,0.65)] ${
               viewMode === "bystander"
-                ? "w-full max-w-[410px]"
+                ? "w-full max-w-[420px]"
                 : "w-[355px] xl:w-[380px]"
             }`}
           >
@@ -88,7 +108,11 @@ export default function LiveOverviewPage() {
         )}
 
         {(viewMode === "split" || viewMode === "dispatch") && (
-          <div className="flex h-full max-h-[840px] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface-1 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+          <div
+            className={`h-full max-h-[840px] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface-1 shadow-[0_24px_80px_rgba(0,0,0,0.65)] ${
+              viewMode === "split" ? "hidden lg:flex" : "flex"
+            }`}
+          >
             <iframe
               src="/dispatch"
               title="JeevanVoice 108 Dispatch Console"
