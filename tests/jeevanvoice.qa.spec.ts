@@ -552,12 +552,11 @@ test.describe.serial("JeevanVoice Master 4-Persona QA Suite", () => {
       await dispatchPage.waitForTimeout(1500);
 
       const usedCarto = tileRequests.some((u) => u.includes("carto"));
-      const usedOsm = tileRequests.some((u) => u.includes("tile.openstreetmap.org"));
       checks.push({
-        name: "OpenStreetMap tiles & zero Carto API errors",
-        expected: "tile.openstreetmap.org loaded, zero carto URLs",
-        actual: `OSM=${usedOsm}, Carto=${usedCarto}`,
-        passed: usedOsm && !usedCarto,
+        name: "CARTO Dark Matter tiles loaded",
+        expected: "cartocdn dark_all tiles requested",
+        actual: `Carto=${usedCarto}`,
+        passed: usedCarto,
       });
 
       // Toggle View JSON

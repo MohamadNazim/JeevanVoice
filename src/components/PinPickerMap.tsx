@@ -29,14 +29,15 @@ export default function PinPickerMap({ lat, lng, onChange }: PinPickerMapProps) 
     });
 
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap",
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 19,
     }).addTo(map);
 
     const marker = L.circleMarker([initialLat, initialLng], {
       radius: 10,
-      fillColor: "#DC2626",
-      color: "#FFFFFF",
+      fillColor: "#EF4444",
+      color: "#F8FAFC",
       weight: 3,
       opacity: 1,
       fillOpacity: 1,
@@ -66,5 +67,10 @@ export default function PinPickerMap({ lat, lng, onChange }: PinPickerMapProps) 
     }
   }, [lat, lng]);
 
-  return <div ref={containerRef} className="h-56 w-full rounded-2xl" />;
+  return (
+    <div
+      ref={containerRef}
+      className="h-56 w-full overflow-hidden rounded-2xl border border-border-subtle bg-surface-0"
+    />
+  );
 }
