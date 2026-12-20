@@ -1,194 +1,697 @@
-# JeevanVoice · Cognu Medical AI 108 Command
+# JeevanVoice – Cognu Medical AI & Emergency Response Coordination
 
-**JeevanVoice** is a multilingual, real-time emergency voice triage, clinical decision-support, and 108 ambulance dispatch platform built for Tamil Nadu emergency response. It connects roadside bystanders, 108 dispatchers, and ambulance drivers in a synchronized command loop—supporting voice and text triage in **Tamil (`ta`)**, **English (`en`)**, and **Hindi (`hi`)**.
+**Every second counts. Every voice is heard.**
+
+JeevanVoice is a multilingual, AI-assisted emergency triage and ambulance-response coordination platform designed to address communication gaps during road accidents. Built for the Tamil Nadu emergency-response context, it connects roadside bystanders, emergency dispatchers and ambulance drivers through a synchronized digital workflow.
+
+The platform supports voice and text-based emergency reporting in Tamil, English and Hindi, AI-assisted injury assessment, incident deduplication, hospital matching and simulated ambulance coordination.
+
+**Theme 3: Emergency Care That Saves Crash Victims**
+
+- **Live Demo:** https://jeevanvoice.vercel.app/live
+- **GitHub Repository:** https://github.com/MohamadNazim/JeevanVoice
+- **Team:** Sustainers
 
 ---
+
+# PART 1 – HACKATHON PROOF OF CONCEPT (PoC)
+
+## 1. Theme
+
+**Theme 3 – Emergency Care That Saves Crash Victims**
+
+JeevanVoice focuses on improving post-crash emergency communication, preliminary injury assessment and response coordination. It aims to help emergency responders receive structured incident information and make more informed response decisions.
+
+## 2. Problem Definition
+
+During road accidents, bystanders often struggle to communicate the exact accident location, number of injured people and severity of injuries to emergency responders. Panic, language barriers, incomplete information and duplicate emergency reports can make incident assessment and response coordination more difficult.
+
+These communication gaps can affect how quickly responders understand the situation and organise appropriate emergency assistance.
+
+## 3. Road Users and Place
+
+JeevanVoice focuses on people affected by road accidents, including:
+
+- Two-wheeler riders and pillion passengers.
+- Pedestrians and cyclists.
+- Car occupants and other vehicle users.
+- Bystanders reporting accidents.
+- Emergency dispatchers and ambulance personnel.
+
+The solution is designed for roadside emergencies across urban, suburban, highway and rural environments in Tamil Nadu.
+
+It considers situations where callers may have limited time, poor network connectivity, difficulty identifying their location or difficulty communicating in a language understood by responders.
+
+## 4. Proposed Solution
+
+JeevanVoice provides a connected emergency-response workflow through three primary interfaces.
+
+**Bystander Interface**
+
+Allows witnesses to report accidents using voice or text in Tamil, English or Hindi. It captures incident information, identifies reported injuries and supports GPS-based location detection or manual location adjustment.
+
+**108 Dispatcher Interface**
+
+Presents incoming incidents with structured information, AI-assisted severity classification, victim details, hospital recommendations and ambulance-response information. It helps dispatchers review and manage incidents through a centralised console.
+
+**Ambulance Driver Interface**
+
+Provides ambulance crews with an incident briefing, relevant clinical alerts, route information and mission-status controls through a Driver Mobile Data Terminal (MDT).
+
+The platform also includes a unified split-screen interface to demonstrate the interaction between the different roles.
+
+## 5. Novelty
+
+JeevanVoice combines emergency reporting, AI-assisted triage and response coordination in a single platform.
+
+Its key distinguishing features include:
+
+- **Multilingual emergency reporting:** Voice and text interaction in Tamil, English and Hindi.
+- **Structured AI-assisted triage:** Extracts reported symptoms, victim count and critical injury indicators.
+- **Context-aware follow-up:** Supports additional questions and updates during an emergency conversation.
+- **Duplicate incident detection:** Identifies potentially related reports and combines them into an existing incident.
+- **Severity escalation:** Updates incident severity and response requirements when additional critical information is received.
+- **Capability-based hospital matching:** Evaluates hospital records against the medical capabilities indicated by the reported injuries.
+- **Ambulance tier matching:** Matches incidents with simulated ALS or BLS units based on response requirements.
+- **Three-role coordination:** Connects the bystander, dispatcher and driver interfaces through a common incident workflow.
+
+Unlike a conventional emergency reporting interface, JeevanVoice aims to structure information from the initial report through the response-coordination process.
+
+## 6. Road Safety Impact
+
+The intended impact is to improve the quality and organisation of emergency information available to responders following road accidents.
+
+The prototype can be evaluated using the following indicators:
+
+| Evaluation indicator | What it measures |
+|---|---|
+| Emergency reporting time | Time required to submit an incident report |
+| Victim-count extraction | Correct identification of the number of reported victims |
+| Injury extraction | Identification of reported injuries and critical symptoms |
+| Severity classification | Agreement between expected scenario severity and system output |
+| Duplicate report handling | Ability to identify and merge related reports |
+| Hospital matching | Suitability of recommended hospitals against configured requirements |
+| Ambulance matching | Suitability of assigned demo units against response requirements |
+| Dispatch workflow time | Time taken to progress an incident through the prototype workflow |
+
+These indicators can be assessed through controlled test scenarios and future pilot evaluations.
+
+The current prototype demonstrates technical functionality; real-world reductions in response time, fatalities or injury severity have not yet been established.
+
+## 7. Evidence
+
+The need for improved road-safety and post-crash emergency response is supported by official road-accident statistics.
+
+According to the Ministry of Road Transport and Highways (MoRTH), *Road Accidents in India 2023*:
+
+- India recorded **4,80,583 road accidents** during 2023.
+- These accidents resulted in **1,72,890 fatalities** and **4,62,825 injuries**.
+- Tamil Nadu recorded **67,213 road accidents**, the highest among Indian states in the report.
+- Tamil Nadu also recorded **20,582 accidents on National Highways**, the highest among states.
+
+These figures highlight the scale of road-safety challenges and the importance of effective emergency communication and response coordination.
+
+**Primary reference:**
+
+[Ministry of Road Transport and Highways – Road Accidents in India 2023 (Official Report)](https://morth.gov.in/sites/default/files/Road-Accident-in-India-2023-Publications.pdf)
+
+The statistics establish the context for the problem addressed by JeevanVoice. They do not represent measured outcomes of the JeevanVoice prototype.
+
+## 8. Feasibility
+
+JeevanVoice is developed using web technologies, AI services, open mapping tools and database infrastructure, making it suitable for further development and controlled pilot evaluation.
+
+**Potential deployment stakeholders:**
+
+- State emergency-response authorities and ambulance service operators.
+- Hospitals and emergency departments.
+- Ambulance fleet operators.
+- Road-safety organisations and government agencies.
+
+**Technical feasibility:**
+
+- Next.js and React provide the web application infrastructure.
+- Gemini provides AI-assisted triage and speech synthesis functionality.
+- Supabase supports incident persistence and realtime updates.
+- OpenStreetMap-based services support geocoding, mapping and route estimation.
+- The modular architecture allows individual components to be tested and improved.
+
+**Cost considerations:**
+
+The current prototype can be evaluated using development environments, available free-tier services and usage-based APIs. A production deployment would require a separate cost assessment covering hosting, AI API usage, database capacity, mapping services, security, maintenance and integration with existing emergency infrastructure.
+
+The current ambulance fleet and hospital availability information are represented through simulated or configured demo data. The prototype is not connected to the official Tamil Nadu 108 dispatch network.
+
+A real-world deployment would require clinical validation, emergency-authority approval, data-protection safeguards and integration with authorised ambulance and hospital systems.
+
+---
+
+# PART 2 – SOLUTION OVERVIEW
 
 ## Key Capabilities
 
-- **Multilingual Voice & Text Triage (`/bystander`)**:
-  - Hands-free browser speech recognition (`ta-IN`, `en-IN`, `hi-IN`) and text chat fallback.
-  - Structured Gemini clinical triage (`RED`, `AMBER`, `GREEN`, `NONE`) with non-repeating first-aid steps, cautions, and direct follow-up Q&A.
-  - Multilingual audio responses via a **Gemini TTS → Edge Neural TTS (`msedge-tts`)** cascade.
-  - High-accuracy GPS tracking (`useAccurateLocation`), manual **Adjust Pin** Leaflet map, Nominatim place search, and a compact `<=160`-character offline SMS fallback payload (`JV108|...`).
-- **108 Dispatch Command Console (`/dispatch`)**:
-  - Live incident queue with severity badges, witness count, triage latency, and stage timeline (`Triage` → `Unit Locked` → `Dispatched` → `En Route` → `Trauma Bay`).
-  - Interactive Leaflet geospatial map plotting **Ambulance Base → Scene → Receiving Hospital** routes and all 62 curated Tamil Nadu hospitals.
-  - **Trauma Anatomy Wireframe** (`TraumaAnatomyMap`) highlighting head/neuro, chest/airway, spine, and vascular/burn injuries.
-  - Full clinical & routing audit trails (`ambulance_audit`, `hospital_audit`), capability provenance badges (`TAEI Level-1 Verified`, `Verified Registry`, `OSM Unverified`), ER diversion/availability toggles, and one-click driver briefing transmission.
-- **In-Cab Driver MDT (`/driver`)**:
-  - Mobile Data Terminal view for ambulance crews with turn-by-turn scene/hospital route map, active clinical red flags, and a dynamically generated in-cab equipment checklist.
-  - Audible alert chime and auto-read English voice brief via `/api/tts`.
-  - One-tap mission status progression: `STANDBY` → `ACCEPTED` → `ARRIVED_SCENE` → `TRANSPORTING` → `HANDOVER_COMPLETE` (automatically releasing the unit upon handover).
-- **Unified Split-Screen Studio (`/live`)**:
-  - Default entry view (`/`) redirects to `/live`, presenting a top command bar with a switcher for **Split View** (mobile bystander frame + 108 dispatch console side-by-side), **Bystander**, **108 Dispatch**, and **Driver MDT**.
+### 1. Multilingual Voice and Text Triage – `/bystander`
+
+- Browser-based speech recognition supporting Tamil (`ta-IN`), English (`en-IN`) and Hindi (`hi-IN`).
+- Text input as an alternative to voice interaction.
+- Structured AI-assisted triage using Gemini.
+- Severity classification: RED, AMBER, GREEN and NONE.
+- Extraction of reported symptoms, victim count and clinical risk indicators.
+- Follow-up questions and contextual incident updates.
+- First-aid guidance and safety cautions.
+- Multilingual audio responses using a Gemini TTS and Microsoft Edge Neural TTS fallback.
+- GPS-based location detection and manual map-pin adjustment.
+- Nominatim-based location search.
+- Compact offline SMS payload generation for future integration.
+
+### 2. 108 Dispatch Command Console – `/dispatch`
+
+- Centralised incident queue.
+- Severity indicators, witness count and incident timeline.
+- Interactive Leaflet map displaying incident locations, ambulance bases and receiving hospitals.
+- Curated Tamil Nadu hospital registry containing 62 hospital records.
+- Hospital capability and availability information represented through configured records and demo overrides.
+- Trauma Anatomy Wireframe highlighting reported injury regions.
+- Incident and hospital audit information.
+- Ambulance assignment and response-status management.
+- Driver briefing information.
+
+### 3. In-Cab Driver MDT – `/driver`
+
+- Dedicated mobile-friendly ambulance driver interface.
+- Assigned incident information.
+- Scene and hospital route display.
+- Clinical red-flag information.
+- Dynamically generated equipment checklist.
+- Audible alert and spoken briefing.
+- Mission-status progression:
+  - STANDBY
+  - ACCEPTED
+  - ARRIVED_SCENE
+  - TRANSPORTING
+  - HANDOVER_COMPLETE
+- Unit release after handover completion in the simulated fleet workflow.
+
+### 4. Unified Split-Screen Studio – `/live`
+
+The unified interface provides access to the three primary roles through a common command studio.
+
+Available views:
+
+- Split View – Bystander and dispatcher interfaces side by side.
+- Bystander – Emergency reporting interface.
+- 108 Dispatch – Incident management console.
+- Driver MDT – Ambulance driver interface.
+
+The root route (`/`) redirects to `/live`.
 
 ---
 
-## Tech Stack
+# PART 3 – HOW THE SYSTEM WORKS
+
+## Overall Workflow
+
+1. A bystander reports a road accident through voice or text.
+2. The application captures the incident location through GPS or manual map adjustment.
+3. The triage engine processes the reported information and extracts important injury indicators.
+4. The system classifies incident severity and generates relevant guidance.
+5. The deduplication engine checks whether the report may belong to an existing incident.
+6. The hospital-matching engine evaluates configured hospital records against the reported medical requirements.
+7. The ambulance-matching engine selects a suitable available unit from the simulated fleet.
+8. The dispatcher reviews the incident and manages the response workflow.
+9. The driver interface displays the assigned mission information and route.
+
+The system is designed as decision support. Human review remains important in emergency-response decisions.
+
+## 1. Clinical Triage Engine
+
+**Implementation:** `src/lib/clinicalEngine.ts`
+
+Each conversational turn is processed to identify its intent and relevant emergency information.
+
+**Turn intent classification:**
+
+- GREETING_OR_UNCLEAR
+- NEW_PRIMARY_INCIDENT
+- NEW_DISTINCT_INCIDENT
+- UPDATE_CURRENT_INCIDENT
+- FOLLOWUP_QUESTION
+- STATUS_CHECK
+
+**Clinical indicators:**
+
+- Unconsciousness.
+- Breathing difficulty.
+- Severe bleeding.
+- Head injury.
+- Possible spine injury.
+- Chest trauma.
+- Burns.
+- Helmet-related information.
+- Paediatric injury indicators.
+
+The engine assigns a severity category based on the reported information:
+
+- RED
+- AMBER
+- GREEN
+- NONE
+
+The system tracks previously provided guidance to reduce repetition during follow-up conversations.
+
+A deterministic keyword-based fallback is available when the Gemini API is not configured or unavailable.
+
+**Important:** The triage engine provides preliminary AI-assisted decision support. It does not diagnose medical conditions or replace professional medical assessment.
+
+## 2. Cross-Caller Deduplication and Escalation
+
+**Implementation:** `src/lib/deduplication.ts`
+
+Multiple bystanders may report the same accident. Processing each report as an entirely new incident can create duplicate entries.
+
+JeevanVoice uses a deduplication mechanism to identify potentially related reports within a configured 45-minute window.
+
+It evaluates factors such as:
+
+- Geographic proximity.
+- Incident similarity.
+- Reported keywords and symptoms.
+- Existing incident information.
+
+Related reports can be merged into an existing incident, with witness information and reporter counts updated.
+
+When additional critical information is received, the system can update severity and response requirements.
+
+## 3. Hospital Discovery and Matching
+
+**Implementation:**
+- `src/lib/hospitalDiscovery.ts`
+- `src/lib/hospitalMatcher.ts`
+- `src/lib/hospitals.ts`
+
+The hospital-matching component combines:
+
+- A curated registry of 62 Tamil Nadu hospital records.
+- Nearby hospital discovery through OpenStreetMap Overpass API.
+
+The system derives required capabilities from reported injuries, including:
+
+- Trauma care.
+- Neurosurgery.
+- CT availability.
+- Intensive care.
+- Blood bank.
+- Emergency operation theatre.
+- Orthopaedics.
+- Spine care.
+- Cardiology.
+- Burns care.
+- Paediatric intensive care.
+- General emergency care.
+
+**Two-stage matching approach:**
+
+**Gate 1 – Clinical Fit**
+
+Evaluates whether the hospital's configured capabilities match the requirements derived from the incident.
+
+**Gate 2 – Availability**
+
+Evaluates configured emergency-room availability and ICU bed information when applicable.
+
+The system also supports partial-capability matching and closer stabilisation-hospital recommendations under configured conditions.
+
+Route estimates use OSRM where available.
+
+Hospital availability and capability records are not guaranteed to represent live hospital-system information. They must be independently verified before any real-world use.
+
+## 4. Simulated Ambulance Fleet
+
+**Implementation:** `src/lib/ambulanceFleet.ts`
+
+The prototype maintains a simulated fleet of 39 ambulance units across selected Tamil Nadu districts.
+
+The fleet includes:
+
+- Advanced Life Support (ALS).
+- Basic Life Support (BLS).
+
+The assignment engine considers response requirements, configured unit availability and OSRM-based route estimates.
+
+It records selection and rejection reasons in the ambulance audit information and supports unit release after the mission reaches its configured completion state.
+
+**Note:** These are simulated ambulance units, not live vehicles connected to the official 108 network.
+
+## 5. Speech Synthesis
+
+**Implementation:** `src/lib/tts.ts`
+
+The speech synthesis module provides multilingual audio responses.
+
+The implementation includes:
+
+- Text normalisation before synthesis.
+- In-memory LRU caching.
+- Gemini text-to-speech integration.
+- Microsoft Edge Neural TTS fallback through `msedge-tts`.
+- Tamil, Hindi and English voice configurations.
+- Rate-limit handling and fallback responses.
+
+The TTS API is implemented through `/api/tts`.
+
+---
+
+# PART 4 – SYSTEM ARCHITECTURE AND TECH STACK
 
 | Layer | Technologies |
-| --- | --- |
-| **Framework** | Next.js 15 (App Router), React 19, TypeScript 5 |
-| **Styling & UI** | Tailwind CSS v4, Lucide React icons |
-| **AI & Speech** | `@google/genai` (Gemini 3.5 Flash-Lite / 2.5 Flash clinical triage & Gemini TTS), `msedge-tts`, Web Speech API |
-| **Maps & Routing** | Leaflet, OpenStreetMap tiles, OSRM (`router.project-osrm.org`) driving ETAs, Nominatim geocoding, Overpass API hospital discovery |
-| **State & Realtime** | Supabase (`@supabase/supabase-js` + Realtime `postgres_changes`) with automatic in-memory fallback + `BroadcastChannel("jeevanvoice-sync")` |
-| **Testing & QA** | Playwright (`@playwright/test`), custom Node verification scripts |
+|---|---|
+| Framework | Next.js 15, App Router |
+| Frontend | React 19, TypeScript 5 |
+| Styling | Tailwind CSS v4 |
+| Icons | Lucide React |
+| AI and language processing | Google Gemini API |
+| Speech recognition | Browser Web Speech API |
+| Speech synthesis | Gemini TTS, Microsoft Edge Neural TTS |
+| Maps | Leaflet, OpenStreetMap |
+| Routing | OSRM |
+| Geocoding | Nominatim |
+| Hospital discovery | Overpass API |
+| Database | Supabase |
+| Realtime communication | Supabase Realtime, BroadcastChannel |
+| Testing | Playwright |
+| Additional verification | Custom Node.js scripts |
+
+## Application Architecture
+
+The application is organised into four primary layers:
+
+1. **Presentation Layer:** Bystander, dispatcher, driver and split-screen interfaces.
+2. **Processing Layer:** Clinical triage, intent classification, deduplication and matching logic.
+3. **Integration Layer:** Gemini, speech services, mapping services and Supabase.
+4. **Data Layer:** Incident records, hospital registry, ambulance fleet state and audit information.
+
+Supabase provides persistence and realtime functionality when configured. An in-memory fallback supports local development and demonstration without Supabase credentials.
 
 ---
 
-## How the System Works
-
-### 1. Clinical Triage Engine (`src/lib/clinicalEngine.ts`)
-Every turn sent to `/api/voice-turn` is evaluated against a strict JSON schema:
-- **Turn Intent Classification**: `GREETING_OR_UNCLEAR`, `NEW_PRIMARY_INCIDENT`, `NEW_DISTINCT_INCIDENT`, `UPDATE_CURRENT_INCIDENT`, `FOLLOWUP_QUESTION`, or `STATUS_CHECK`.
-- **Clinical Flags & Severity**: Extracts `unconscious`, `breathing_issue`, `severe_bleeding`, `head_injury`, `spine_risk`, `chest_trauma`, `burns`, `helmet_present`, and `pediatric` flags, assigning `RED` / `AMBER` / `GREEN` / `NONE`.
-- **Zero-Repetition Guidance**: Tracks canonical `already_advised` keys across conversation turns so callers receive only new cautions and first-aid actions.
-- **Zero-Key Fallback**: If `GEMINI_API_KEY` is missing or placeholder, `buildFallbackOutput` uses deterministic keyword matching and localized canned responses so all UI and dispatch flows remain runnable.
-
-### 2. Cross-Caller Deduplication & Escalation (`src/lib/deduplication.ts`)
-When a new emergency report arrives within a **45-minute window** (`DEDUP_WINDOW_MS`), the backend checks spatial/location overlap and semantic similarity (via Gemini or signature/keyword fallback) against active incidents. Duplicate reports from multiple bystanders merge into the existing incident's `witness_reports`, increment `reporter_count`, and automatically escalate severity or upgrade ambulance tier (`BLS` → `ALS`) and re-match the receiving hospital if new critical symptoms are reported.
-
-### 3. Hospital Discovery & Two-Gate Matching (`src/lib/hospitalDiscovery.ts`, `src/lib/hospitalMatcher.ts`)
-1. **Hospital Pool**: Combines **62 curated Tamil Nadu hospitals** (`src/data/tnHospitals.json`) with nearby hospitals discovered dynamically via OpenStreetMap Overpass API.
-2. **Required Capabilities**: Derives needed capabilities (`trauma_l1`, `neurosurgery`, `ct_24x7`, `icu`, `blood_bank`, `emergency_ot`, `orthopaedics`, `spine`, `cardiology`, `burns`, `pediatrics_picu`, `general_er`) and ambulance tier (`ALS` vs `BLS`).
-3. **Nearest-First Two-Gate Waterfall**:
-   - Sorts candidates by distance and fetches OSRM driving ETAs for the 8 nearest hospitals.
-   - **Gate 1 (Clinical Fit)**: Requires all derived capabilities, and requires `capability_verified` for `RED` / `ALS` emergencies (skipping unverified OSM clinics).
-   - **Gate 2 (Availability)**: Requires `er_status === "AVAILABLE"` and `icu_beds_available > 0` when ICU is needed.
-   - **Fallbacks & Hub-and-Spoke**: If no hospital passes 100% within 60 km, selects the best partial-capability match (`partial_capability_match = true`). If the chosen definitive hospital is > 20 km away, also identifies a closer `<=10 km` available **stabilization hospital**.
-
-### 4. Simulated 108 Ambulance Fleet (`src/lib/ambulanceFleet.ts`)
-Maintains **39 simulated 108 units** (`ALS` and `BLS`) stationed across Tamil Nadu districts (Chennai, Chengalpattu, Kancheepuram, Thiruvallur, Vellore, Villupuram, Cuddalore, Salem, Krishnagiri, Dharmapuri, Coimbatore, Erode, Tiruppur, Tiruchirappalli, Thanjavur, Karur, Madurai, Dindigul, Tirunelveli, Kanyakumari). Assigns the nearest available unit of the required tier using OSRM pickup ETAs, records skipped/selected reasons in `ambulance_audit`, and releases the unit when an incident is marked `RESOLVED` or `HANDOVER_COMPLETE`.
-
-### 5. Speech Synthesis Cascade (`src/lib/tts.ts`)
-- Checks an in-memory LRU cache (50 entries) after normalizing text for speech (stripping markdown, emojis, raw coordinates, and expanding `ALS`/`BLS` in English).
-- Attempts Gemini TTS (`gemini-3.8-flash-lite-tts`, `gemini-3.8-flash-tts`) returning `audio/wav` (with a 60s cooldown on rate limits).
-- Falls back to Microsoft Edge Neural TTS (`msedge-tts` with `ta-IN-PallaviNeural`, `hi-IN-SwaraNeural`, `en-IN-NeerjaNeural`) returning `audio/mpeg`.
-
----
-
-## API Reference
-
-| Endpoint | Methods | Purpose |
-| --- | --- | --- |
-| `/api/voice-turn` | `POST` | Core conversational triage turn: runs clinical engine, geocoding, deduplication, hospital & ambulance matching, persistence, and optional TTS audio synthesis. |
-| `/api/triage` | `POST` | Alias delegating directly to `/api/voice-turn`. |
-| `/api/followup` | `POST` | Normalizes `{ incidentId, question, language, modality, caller_session_id }` and forwards to `/api/voice-turn`. |
-| `/api/incidents` | `GET`, `PATCH`, `DELETE` | Lists active incidents, updates status/location/driver telemetry (with optional hospital re-matching), or resets in-memory incidents, fleet units, and hospital overrides. |
-| `/api/hospitals` | `GET`, `PATCH`, `DELETE` | Returns all 62 curated hospitals with live availability overrides, updates a hospital's `er_status` / `icu_beds_available`, or resets overrides. |
-| `/api/geocode` | `GET` | Forward search (`?q=...`) bounded to Tamil Nadu and reverse geocoding (`?lat=...&lon=...`) via Nominatim with caching. |
-| `/api/tts` | `POST` | Synthesizes speech for arbitrary text/language using the Gemini → Edge Neural TTS cascade. |
-
----
-
-## Project Structure
+# PART 5 – PROJECT STRUCTURE
 
 ```text
 JeevanVoice/
-├── .env.example                          # Environment template
-├── next.config.ts                        # Next.js config (serverExternalPackages: ["msedge-tts"])
-├── playwright.config.ts                  # Playwright QA suite config (port 3005)
+│
+├── qa-audit/
+│
 ├── scripts/
-│   ├── seed-hospitals.mjs                # Generates src/data/tnHospitals.json from tnHospitals.ts
-│   ├── smoke-ui.mjs                      # Playwright UI smoke check across all 4 routes
-│   ├── verify-api.mjs                    # Direct API check for triage/tts/incidents
-│   ├── verify-backend.mjs                # End-to-end backend scenario verification
-│   ├── verify-dispatch-matching.mjs      # Ambulance & hospital matching audit verification
-│   └── generate-qa-report.mjs            # Builds qa-artifacts/report.html & JeevanVoice_Master_QA_Report.pdf
+│   ├── seed-hospitals.mjs
+│   ├── smoke-ui.mjs
+│   ├── verify-api.mjs
+│   ├── verify-backend.mjs
+│   ├── verify-dispatch-matching.mjs
+│   └── generate-qa-report.mjs
+│
 ├── tests/
-│   └── jeevanvoice.qa.spec.ts            # 4-persona Playwright end-to-end QA suite
-└── src/
-    ├── app/
-    │   ├── layout.tsx                    # Root layout & Google Fonts (Plus Jakarta Sans, Tamil, Devanagari, JetBrains Mono)
-    │   ├── page.tsx                      # Redirects "/" -> "/live"
-    │   ├── live/page.tsx                 # Split-view command studio
-    │   ├── bystander/page.tsx            # Mobile bystander voice/text triage UI
-    │   ├── dispatch/page.tsx             # 108 dispatcher console & audit UI
-    │   ├── driver/page.tsx               # Driver Mobile Data Terminal (MDT) UI
-    │   └── api/                          # Route handlers (voice-turn, triage, followup, incidents, hospitals, geocode, tts)
-    ├── components/
-    │   ├── DispatchMap.tsx               # Leaflet map for hospitals, ambulance base, scene & route polylines
-    │   ├── JeevanVoiceBrand.tsx          # SVG brand mark & wordmark
-    │   ├── PinPickerMap.tsx              # Interactive Leaflet pin-drop map for bystander location adjustment
-    │   └── TraumaAnatomyMap.tsx          # SVG trauma anatomy wireframe highlighting injured regions
-    ├── data/
-    │   ├── tnHospitals.ts                # District centers & hospital seed definitions
-    │   └── tnHospitals.json              # Pre-generated 62 Tamil Nadu hospital records
-    ├── hooks/
-    │   └── useAccurateLocation.ts        # Geolocation watcher, accuracy refinement & throttled backend sync
-    ├── lib/
-    │   ├── ambulanceFleet.ts             # 39-unit TN 108 fleet state & nearest-first OSRM assignment
-    │   ├── clinicalEngine.ts             # Gemini clinical triage + deterministic fallback
-    │   ├── deduplication.ts              # Cross-caller deduplication & severity/tier escalation
-    │   ├── fallbackStore.ts              # In-memory incident store when Supabase is not configured
-    │   ├── hospitalAvailability.ts       # In-memory ER status / ICU bed overrides
-    │   ├── hospitalDiscovery.ts          # Curated pool + OpenStreetMap Overpass API discovery
-    │   ├── hospitalMatcher.ts            # Capability derivation & two-gate hospital/ambulance matcher
-    │   ├── hospitals.ts                  # Curated TN hospital loader & Haversine helpers
-    │   ├── incidentStore.ts              # Unified Supabase + memory-fallback incident persistence
-    │   ├── smsTelemetry.ts               # Compact <=160-char offline SMS payload builder
-    │   ├── supabase.ts                   # Supabase client & configuration check
-    │   └── tts.ts                        # Gemini TTS + msedge-tts cascade & LRU cache
-    └── types/
-        └── incident.ts                   # Shared TypeScript domain & API interfaces
+│   └── jeevanvoice.qa.spec.ts
+│
+├── src/
+│   ├── app/
+│   │   ├── layout.tsx
+│   │   ├── page.tsx
+│   │   ├── live/
+│   │   ├── bystander/
+│   │   ├── dispatch/
+│   │   ├── driver/
+│   │   └── api/
+│   │
+│   ├── components/
+│   │   ├── DispatchMap.tsx
+│   │   ├── JeevanVoiceBrand.tsx
+│   │   ├── PinPickerMap.tsx
+│   │   └── TraumaAnatomyMap.tsx
+│   │
+│   ├── data/
+│   │   ├── tnHospitals.ts
+│   │   └── tnHospitals.json
+│   │
+│   ├── hooks/
+│   │   └── useAccurateLocation.ts
+│   │
+│   ├── lib/
+│   │   ├── ambulanceFleet.ts
+│   │   ├── clinicalEngine.ts
+│   │   ├── deduplication.ts
+│   │   ├── fallbackStore.ts
+│   │   ├── hospitalAvailability.ts
+│   │   ├── hospitalDiscovery.ts
+│   │   ├── hospitalMatcher.ts
+│   │   ├── hospitals.ts
+│   │   ├── incidentStore.ts
+│   │   ├── smsTelemetry.ts
+│   │   ├── supabase.ts
+│   │   └── tts.ts
+│   │
+│   └── types/
+│       └── incident.ts
+│
+├── .env.example
+├── .gitignore
+├── README.md
+├── eslint.config.mjs
+├── next-env.d.ts
+├── next.config.ts
+├── package.json
+├── package-lock.json
+├── playwright.config.ts
+├── postcss.config.mjs
+└── tsconfig.json
 ```
+
+The repository may contain additional QA documentation and generated reports.
 
 ---
 
-## Getting Started
+# PART 6 – GETTING STARTED
 
-### 1. Install Dependencies
+## Prerequisites
+
+Install the following before running the application:
+
+- Node.js (compatible with the project dependencies).
+- npm.
+- Git (optional, for cloning the repository).
+
+## 1. Clone the Repository
+
+```bash
+git clone https://github.com/MohamadNazim/JeevanVoice.git
+```
+
+Navigate into the project directory:
+
+```bash
+cd JeevanVoice
+```
+
+## 2. Install Dependencies
 
 ```bash
 npm install
 ```
 
-### 2. Environment Configuration (Optional for UI Development)
+## 3. Environment Configuration
 
-Create a `.env.local` file from `.env.example` if you want full AI triage and Supabase persistence:
+The project includes an `.env.example` file.
+
+Create a local environment file named `.env.local` and configure the required credentials.
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
+
 NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
+
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key_here
+
 VOICE_ENGINE_MODE=cascade
 ```
 
-- **Running without `.env.local`**: The app runs cleanly in fallback mode—incidents are stored in memory (`fallbackStore.ts`), `BroadcastChannel` + polling keep `/bystander`, `/dispatch`, and `/driver` synchronized locally, TTS falls back to `msedge-tts`, and triage uses deterministic keyword fallback (`buildFallbackOutput`). This is sufficient for UI work and local layout/interaction testing.
-- **Running with `.env.local`**: Enables Gemini AI clinical reasoning (`GEMINI_API_KEY`) and persistent database + Realtime sync across clients (`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`).
+Replace the placeholder values with valid credentials where required.
 
-### 3. Run the Development Server
+Do not commit `.env.local` or expose API keys in the repository.
+
+### Running Without Environment Credentials
+
+The application includes fallback mechanisms for local interface development and demonstration.
+
+Depending on the feature, these include:
+
+- In-memory incident storage.
+- Deterministic keyword-based triage fallback.
+- Local cross-interface synchronisation.
+- Fallback speech synthesis.
+
+Full AI and persistent database functionality requires the relevant API credentials and configuration.
+
+## 4. Start the Development Server
 
 ```bash
 npm run dev
 ```
 
-Open **http://localhost:3000** (redirects to `/live`), or visit any persona view directly:
-- **Live Studio**: `http://localhost:3000/live`
-- **Bystander App**: `http://localhost:3000/bystander`
-- **108 Dispatch Console**: `http://localhost:3000/dispatch`
-- **Driver MDT**: `http://localhost:3000/driver`
+Open the following URL in your browser:
+
+```text
+http://localhost:3000
+```
+
+The root route redirects to the unified live interface.
+
+### Application Routes
+
+| Route | Description |
+|---|---|
+| `/live` | Unified split-screen studio |
+| `/bystander` | Bystander emergency reporting |
+| `/dispatch` | 108 dispatcher console |
+| `/driver` | Ambulance driver MDT |
 
 ---
 
-## Scripts & Verification
+# PART 7 – API REFERENCE
+
+| Endpoint | Methods | Purpose |
+|---|---|---|
+| `/api/voice-turn` | POST | Processes conversational emergency triage, incident updates and response coordination |
+| `/api/triage` | POST | Alias for the main voice-turn processing workflow |
+| `/api/followup` | POST | Handles follow-up questions associated with an incident |
+| `/api/incidents` | GET, PATCH, DELETE | Retrieves, updates or resets incident information |
+| `/api/hospitals` | GET, PATCH, DELETE | Retrieves hospital records, manages demo availability overrides or resets them |
+| `/api/geocode` | GET | Performs forward and reverse geocoding |
+| `/api/tts` | POST | Generates multilingual audio responses |
+
+The API routes support the application's internal prototype workflows. They do not provide a direct connection to the official 108 emergency dispatch infrastructure.
+
+---
+
+# PART 8 – TESTING AND QUALITY ASSURANCE
+
+JeevanVoice includes Playwright end-to-end testing and custom Node.js verification scripts.
+
+The repository contains:
+
+- A four-persona Playwright QA suite.
+- UI smoke testing.
+- API verification.
+- Backend scenario verification.
+- Ambulance and hospital matching verification.
+- QA report generation.
+
+## Available Commands
+
+### Production Build
 
 ```bash
-# Production build & lint
 npm run build
+```
+
+### Lint
+
+```bash
 npm run lint
+```
 
-# Regenerate src/data/tnHospitals.json from src/data/tnHospitals.ts
-node scripts/seed-hospitals.mjs
+### Run Playwright Tests
 
-# Run the 4-persona Playwright end-to-end QA suite (starts server on port 3005)
+```bash
 npx playwright test
+```
 
-# Run standalone verification scripts against a running server on http://localhost:3000
+### Run UI Smoke Tests
+
+```bash
 node scripts/smoke-ui.mjs
+```
+
+### Verify APIs
+
+```bash
 node scripts/verify-api.mjs
+```
+
+### Verify Backend Scenarios
+
+```bash
 node scripts/verify-backend.mjs
+```
+
+### Verify Dispatch Matching
+
+```bash
 node scripts/verify-dispatch-matching.mjs
 ```
+
+### Regenerate Hospital Data
+
+```bash
+node scripts/seed-hospitals.mjs
+```
+
+### Generate QA Report
+
+```bash
+node scripts/generate-qa-report.mjs
+```
+
+The generated QA report is intended to document the results of the project's verification process. Test results should be interpreted within the scope of the scenarios and environments covered.
+
+---
+
+# PART 9 – LIMITATIONS AND FUTURE SCOPE
+
+## Current Prototype Limitations
+
+- The ambulance fleet represents simulated units and is not connected to live 108 vehicles.
+- Hospital records and availability information are configured demo data, not guaranteed live hospital-system feeds.
+- AI-assisted triage is preliminary decision support and is not a medical diagnosis.
+- Actual emergency dispatch requires authorised human operation and integration with official emergency services.
+- Real-world deployment requires clinical validation, operational testing, privacy safeguards and infrastructure integration.
+- Network availability and third-party API access can affect some application features.
+
+## Future Scope
+
+1. Integration with authorised emergency-response systems.
+2. Collaboration with hospitals for verified emergency-room and ICU availability.
+3. Field testing with ambulance operators and emergency-response personnel.
+4. Improved offline reporting and reliable low-connectivity communication.
+5. Expanded support for additional Indian languages.
+6. Integration with vehicle crash-detection systems.
+7. Enhanced analytics for emergency-response performance evaluation.
+8. Security, privacy and clinical validation for production deployment.
+
+---
+
+# DISCLAIMER
+
+JeevanVoice is a hackathon Proof of Concept developed to demonstrate multilingual emergency reporting, AI-assisted triage and ambulance-response coordination.
+
+It is not an official 108 service, does not replace emergency medical professionals and must not be relied upon as a substitute for contacting authorised emergency services.
+
+All ambulance fleet assignments and hospital availability representations within the prototype should be treated as simulated or configured demonstration data unless independently verified.
+
+---
+
+# PROJECT INFORMATION
+
+**Project:** JeevanVoice – Cognu Medical AI & Emergency Response Coordination
+
+**Hackathon Theme:** Theme 3 – Emergency Care That Saves Crash Victims
+
+**Team:** Sustainers
+
+**GitHub:** https://github.com/MohamadNazim/JeevanVoice
+
+**Live Prototype:** https://jeevanvoice.vercel.app/live
+
+**Built with:** Next.js · React · TypeScript · Gemini · Supabase · Leaflet · OpenStreetMap
+
+**Goal:** To improve emergency communication and support better-coordinated post-crash response.
+
+*Every second counts. Every voice is heard.*
